@@ -272,7 +272,9 @@ fn technical_listing_layout() {
         filters => vec![
             (r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", "[time]"),
             (r"[dl-][0-7]{4}", "[attrs]"),
-            (r"  (DOS|Unix)  ", "  [host]  "),
+            // Host is `{:<8}`: Unix and DOS differ by one pad space, so match the
+            // whole field and keep Flags in the same column on every platform.
+            (r"Unix {4}|DOS {5}", "[host]  "),
         ]
     }, {
         insta::assert_snapshot!(body);
