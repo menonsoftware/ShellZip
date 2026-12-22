@@ -8,7 +8,6 @@ rust-version.workspace = true
 description = "Archive pack and unpack core for ShellZip"
 
 [dependencies]
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 crc32fast = "1"
 filetime = "0.2"
 # `zlib-rs` matches zesven's deflate backend. Enabling both `miniz_oxide` and
@@ -20,8 +19,8 @@ thiserror = "2"
 tracing = "0.1"
 walkdir = "2"
 # Prefer `deflate-flate2-zlib-rs` (not the umbrella `deflate`, which also pulls Zopfli).
-# Zip 8 stamps host OS from the build target (DOS on Windows, Unix elsewhere).
-zip = { version = "8", default-features = false, features = [
+# Zip 9 stamps host OS from the build target (DOS on Windows, Unix elsewhere).
+zip = { version = "9", default-features = false, features = [
     "deflate-flate2-zlib-rs",
     "zstd",
     "time",
@@ -35,6 +34,12 @@ xz2 = { version = "0.1.7", default-features = false, features = ["static"] }
 bzip2 = "0.6.1"
 unrar = { version = "0.5.8", optional = true }
 zesven = { version = "3.2", default-features = false, features = ["lzma2", "aes"], optional = true }
+jiff = { version = "1", default-features = false, features = [
+    "std",
+    "tz-system",
+    "tzdb-zoneinfo",
+    "tzdb-bundle-platform",
+] }
 
 [dev-dependencies]
 criterion = { version = "0.8.2", features = ["html_reports"] }

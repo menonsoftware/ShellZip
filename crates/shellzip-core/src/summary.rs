@@ -137,7 +137,7 @@ fn tally_zip(path: &Path, tally: &mut Tally) -> Result<(), Error> {
     }
     for index in 0..archive.len() {
         let entry = archive.by_index_raw(index)?;
-        let name = entry.name().to_string();
+        let name = entry.name()?.into_owned();
         if member_key(&name).is_empty() {
             continue;
         }

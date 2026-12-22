@@ -29,7 +29,7 @@ assert_cmd = "2"
 insta = { version = "1.49.0", features = ["filters"] }
 predicates = "3"
 tempfile = "3"
-zip = { version = "8", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [lints]
 workspace = true

@@ -139,7 +139,7 @@ impl ArchiveWriter for ZipArchiver {
         let mut copied = HashSet::new();
         for index in 0..archive.len() {
             let entry = archive.by_index_raw(index)?;
-            let key = crate::entry::member_key(entry.name());
+            let key = crate::entry::member_key(&entry.name()?);
             if key.is_empty() || replacing.contains(&key) {
                 continue;
             }
@@ -189,7 +189,7 @@ pub(crate) fn options_for<'a>(
     method: CompressionMethod,
     level: Option<i64>,
     password: Option<&'a str>,
-) -> Result<zip::write::FileOptions<'a, ()>, Error> {
+) -> Result<zip::write::FileOptions<'a, 'a, ()>, Error> {
     let mut options = SimpleFileOptions::default()
         .compression_method(method)
         .compression_level(level)
@@ -314,7 +314,7 @@ fn copy_renamed(
     for index in 0..archive.len() {
         ensure_running(progress)?;
         let entry = archive.by_index_raw(index)?;
-        let original = entry.name().to_string();
+        let original = entry.name()?.into_owned();
         let key = crate::entry::member_key(&original);
         let is_dir = entry.is_dir();
         if key.is_empty() || !copied.insert(key.clone()) {

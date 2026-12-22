@@ -3,9 +3,8 @@
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
 
-use chrono::TimeZone;
 use zip::ZipArchive;
 
 use super::policy::{
@@ -104,7 +103,7 @@ pub fn test_zip(
         let file = archive
             .by_index_raw(index)
             .map_err(|err| annotate(err, path))?;
-        let name = file.name().to_string();
+        let name = file.name().map_err(|err| annotate(err, path))?.into_owned();
         report.entries += 1;
         if file.is_dir() {
             progress.begin_entry(&name, 0);
@@ -167,7 +166,8 @@ pub fn extract_zip(
         let file = archive
             .by_index_raw(index)
             .map_err(|err| annotate(err, path))?;
-        if selected(file.name()) {
+        let name = file.name().map_err(|err| annotate(err, path))?;
+        if selected(&name) {
             total = total.checked_add(file.size()).ok_or_else(|| {
                 Error::Archive(format!(
                     "ZIP member sizes overflow while extracting {}",
@@ -185,7 +185,7 @@ pub fn extract_zip(
         let file = archive
             .by_index_raw(index)
             .map_err(|err| annotate(err, path))?;
-        let name = file.name().to_string();
+        let name = file.name().map_err(|err| annotate(err, path))?.into_owned();
         let encrypted = file.encrypted();
         if encrypted && opts.skip_encrypted {
             report.skipped += 1;
@@ -280,8 +280,9 @@ pub fn extract_zip_index(
         let Some(password) = password else {
             let name = archive
                 .by_index_raw(index)
-                .map(|file| file.name().to_string())
-                .unwrap_or_else(|_| index.to_string());
+                .ok()
+                .and_then(|file| file.name().ok().map(|name| name.into_owned()))
+                .unwrap_or_else(|| index.to_string());
             return Err(Error::Encrypted(name));
         };
         archive
@@ -290,7 +291,7 @@ pub fn extract_zip_index(
     } else {
         archive.by_index(index).map_err(|err| annotate(err, path))?
     };
-    let name = file.name().to_string();
+    let name = file.name().map_err(|err| annotate(err, path))?.into_owned();
     let declared = file.size();
     let packed = file.compressed_size();
     progress.begin_entry(&name, declared);
@@ -362,7 +363,11 @@ fn annotate(err: zip::result::ZipError, path: &Path) -> Error {
 }
 
 fn entry_from(file: &mut zip::read::ZipFile<'_, Source>) -> Result<Entry, Error> {
-    let path = file.name().trim_end_matches('/').to_string();
+    let path = file
+        .name()
+        .map_err(Error::from)?
+        .trim_end_matches('/')
+        .to_string();
     let kind = if file.is_symlink() {
         EntryKind::Symlink
     } else if file.is_dir() {
@@ -418,22 +423,14 @@ fn method_name(method: zip::CompressionMethod) -> String {
 
 fn zip_time(stamp: Option<zip::DateTime>) -> Option<SystemTime> {
     let stamp = stamp?;
-    let naive = chrono::NaiveDate::from_ymd_opt(
+    crate::entry::system_time_from_local(
         i32::from(stamp.year()),
         u32::from(stamp.month()),
         u32::from(stamp.day()),
-    )?
-    .and_hms_opt(
         u32::from(stamp.hour()),
         u32::from(stamp.minute()),
         u32::from(stamp.second()),
-    )?;
-    let local = chrono::Local.from_local_datetime(&naive).single()?;
-    let secs = local.timestamp();
-    if secs < 0 {
-        return None;
-    }
-    Some(UNIX_EPOCH + std::time::Duration::from_secs(secs as u64))
+    )
 }
 
 struct Tee<'a> {

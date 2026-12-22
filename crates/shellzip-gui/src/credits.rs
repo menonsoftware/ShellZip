@@ -80,6 +80,11 @@ pub static WINDOWS: &[Credit] = &[
         license: "MIT OR Apache-2.0",
     },
     Credit {
+        name: "aes",
+        version: "0.9.4",
+        license: "MIT OR Apache-2.0",
+    },
+    Credit {
         name: "ahash",
         version: "0.8.12",
         license: "MIT OR Apache-2.0",
@@ -200,19 +205,24 @@ pub static WINDOWS: &[Credit] = &[
         license: "MIT OR Apache-2.0",
     },
     Credit {
-        name: "chrono",
-        version: "0.4.45",
+        name: "cipher",
+        version: "0.4.4",
         license: "MIT OR Apache-2.0",
     },
     Credit {
         name: "cipher",
-        version: "0.4.4",
+        version: "0.5.2",
         license: "MIT OR Apache-2.0",
     },
     Credit {
         name: "clipboard-win",
         version: "5.4.3",
         license: "BSL-1.0",
+    },
+    Credit {
+        name: "cmov",
+        version: "0.5.4",
+        license: "Apache-2.0 OR MIT",
     },
     Credit {
         name: "color_quant",
@@ -226,13 +236,18 @@ pub static WINDOWS: &[Credit] = &[
     },
     Credit {
         name: "constant_time_eq",
-        version: "0.3.1",
+        version: "0.4.2",
         license: "CC0-1.0 OR MIT-0 OR Apache-2.0",
     },
     Credit {
         name: "constant_time_eq",
-        version: "0.4.2",
+        version: "0.6.2",
         license: "CC0-1.0 OR MIT-0 OR Apache-2.0",
+    },
+    Credit {
+        name: "cpubits",
+        version: "0.1.1",
+        license: "MIT OR Apache-2.0",
     },
     Credit {
         name: "cpufeatures",
@@ -246,7 +261,7 @@ pub static WINDOWS: &[Credit] = &[
     },
     Credit {
         name: "crc32fast",
-        version: "1.5.3",
+        version: "1.5.4",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -278,6 +293,11 @@ pub static WINDOWS: &[Credit] = &[
         name: "crypto-common",
         version: "0.2.2",
         license: "MIT OR Apache-2.0",
+    },
+    Credit {
+        name: "ctutils",
+        version: "0.4.8",
+        license: "Apache-2.0 OR MIT",
     },
     Credit {
         name: "cursor-icon",
@@ -426,7 +446,7 @@ pub static WINDOWS: &[Credit] = &[
     },
     Credit {
         name: "flate2",
-        version: "1.1.10",
+        version: "1.1.11",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -441,7 +461,7 @@ pub static WINDOWS: &[Credit] = &[
     },
     Credit {
         name: "form_urlencoded",
-        version: "1.2.2",
+        version: "1.2.3",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -452,11 +472,6 @@ pub static WINDOWS: &[Credit] = &[
     Credit {
         name: "getrandom",
         version: "0.2.17",
-        license: "MIT OR Apache-2.0",
-    },
-    Credit {
-        name: "getrandom",
-        version: "0.3.4",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -476,7 +491,7 @@ pub static WINDOWS: &[Credit] = &[
     },
     Credit {
         name: "globset",
-        version: "0.4.20",
+        version: "0.4.21",
         license: "Unlicense OR MIT",
     },
     Credit {
@@ -516,7 +531,7 @@ pub static WINDOWS: &[Credit] = &[
     },
     Credit {
         name: "hmac",
-        version: "0.12.1",
+        version: "0.13.0",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -536,37 +551,37 @@ pub static WINDOWS: &[Credit] = &[
     },
     Credit {
         name: "icu_collections",
-        version: "2.3.0",
+        version: "2.4.0",
         license: "Unicode-3.0",
     },
     Credit {
         name: "icu_locale_core",
-        version: "2.3.0",
+        version: "2.4.0",
         license: "Unicode-3.0",
     },
     Credit {
         name: "icu_normalizer",
-        version: "2.3.0",
+        version: "2.4.0",
         license: "Unicode-3.0",
     },
     Credit {
         name: "icu_normalizer_data",
-        version: "2.3.0",
+        version: "2.4.0",
         license: "Unicode-3.0",
     },
     Credit {
         name: "icu_properties",
-        version: "2.3.0",
+        version: "2.4.0",
         license: "Unicode-3.0",
     },
     Credit {
         name: "icu_properties_data",
-        version: "2.3.0",
+        version: "2.4.0",
         license: "Unicode-3.0",
     },
     Credit {
         name: "icu_provider",
-        version: "2.3.1",
+        version: "2.4.0",
         license: "Unicode-3.0",
     },
     Credit {
@@ -605,9 +620,34 @@ pub static WINDOWS: &[Credit] = &[
         license: "MIT OR Apache-2.0",
     },
     Credit {
+        name: "inout",
+        version: "0.2.6",
+        license: "MIT OR Apache-2.0",
+    },
+    Credit {
         name: "itoa",
         version: "1.0.18",
         license: "MIT OR Apache-2.0",
+    },
+    Credit {
+        name: "jiff",
+        version: "1.1.1",
+        license: "Unlicense OR MIT",
+    },
+    Credit {
+        name: "jiff-core",
+        version: "1.1.1",
+        license: "Unlicense OR MIT",
+    },
+    Credit {
+        name: "jiff-tzdb",
+        version: "1.0.0",
+        license: "Unlicense OR MIT",
+    },
+    Credit {
+        name: "jiff-tzdb-platform",
+        version: "1.0.0",
+        license: "Unlicense OR MIT",
     },
     Credit {
         name: "kurbo",
@@ -621,7 +661,7 @@ pub static WINDOWS: &[Credit] = &[
     },
     Credit {
         name: "libbz2-rs-sys",
-        version: "0.2.5",
+        version: "0.2.6",
         license: "bzip2-1.0.6",
     },
     Credit {
@@ -651,7 +691,7 @@ pub static WINDOWS: &[Credit] = &[
     },
     Credit {
         name: "log",
-        version: "0.4.34",
+        version: "0.4.35",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -676,7 +716,7 @@ pub static WINDOWS: &[Credit] = &[
     },
     Credit {
         name: "mime",
-        version: "0.3.17",
+        version: "0.3.18",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -751,7 +791,7 @@ pub static WINDOWS: &[Credit] = &[
     },
     Credit {
         name: "pbkdf2",
-        version: "0.12.2",
+        version: "0.13.0",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -931,17 +971,12 @@ pub static WINDOWS: &[Credit] = &[
     },
     Credit {
         name: "serde_json",
-        version: "1.0.154",
+        version: "1.0.157",
         license: "MIT OR Apache-2.0",
     },
     Credit {
         name: "serde_spanned",
-        version: "1.1.2",
-        license: "MIT OR Apache-2.0",
-    },
-    Credit {
-        name: "sha1",
-        version: "0.10.7",
+        version: "1.1.3",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -976,7 +1011,7 @@ pub static WINDOWS: &[Credit] = &[
     },
     Credit {
         name: "smallvec",
-        version: "1.16.3",
+        version: "1.16.5",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -1081,17 +1116,17 @@ pub static WINDOWS: &[Credit] = &[
     },
     Credit {
         name: "tinystr",
-        version: "0.8.4",
+        version: "0.8.5",
         license: "Unicode-3.0",
     },
     Credit {
         name: "toml",
-        version: "1.1.8+spec-1.1.0",
+        version: "1.2.1+spec-1.1.0",
         license: "MIT OR Apache-2.0",
     },
     Credit {
         name: "toml_datetime",
-        version: "1.1.2+spec-1.1.0",
+        version: "1.1.3+spec-1.1.0",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -1101,7 +1136,7 @@ pub static WINDOWS: &[Credit] = &[
     },
     Credit {
         name: "toml_writer",
-        version: "1.1.3+spec-1.1.0",
+        version: "1.2.0+spec-1.1.0",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -1121,7 +1156,7 @@ pub static WINDOWS: &[Credit] = &[
     },
     Credit {
         name: "trash",
-        version: "5.2.9",
+        version: "5.3.0",
         license: "MIT",
     },
     Credit {
@@ -1132,6 +1167,11 @@ pub static WINDOWS: &[Credit] = &[
     Credit {
         name: "typed-path",
         version: "0.12.4",
+        license: "MIT OR Apache-2.0",
+    },
+    Credit {
+        name: "typed-path",
+        version: "0.13.0",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -1186,7 +1226,7 @@ pub static WINDOWS: &[Credit] = &[
     },
     Credit {
         name: "url",
-        version: "2.5.8",
+        version: "2.5.9",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -1201,12 +1241,17 @@ pub static WINDOWS: &[Credit] = &[
     },
     Credit {
         name: "utf8_iter",
-        version: "1.0.4",
+        version: "1.1.0",
+        license: "Apache-2.0 OR MIT",
+    },
+    Credit {
+        name: "utf_types",
+        version: "1.0.0",
         license: "Apache-2.0 OR MIT",
     },
     Credit {
         name: "uuid",
-        version: "1.28.0",
+        version: "1.29.1",
         license: "Apache-2.0 OR MIT",
     },
     Credit {
@@ -1226,7 +1271,7 @@ pub static WINDOWS: &[Credit] = &[
     },
     Credit {
         name: "webbrowser",
-        version: "1.2.4",
+        version: "1.2.6",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -1236,7 +1281,7 @@ pub static WINDOWS: &[Credit] = &[
     },
     Credit {
         name: "webpki-roots",
-        version: "1.0.10",
+        version: "1.0.11",
         license: "CDLA-Permissive-2.0",
     },
     Credit {
@@ -1451,7 +1496,7 @@ pub static WINDOWS: &[Credit] = &[
     },
     Credit {
         name: "winnow",
-        version: "1.0.4",
+        version: "1.0.5",
         license: "MIT",
     },
     Credit {
@@ -1481,7 +1526,7 @@ pub static WINDOWS: &[Credit] = &[
     },
     Credit {
         name: "yoke",
-        version: "0.8.3",
+        version: "0.8.4",
         license: "Unicode-3.0",
     },
     Credit {
@@ -1521,12 +1566,12 @@ pub static WINDOWS: &[Credit] = &[
     },
     Credit {
         name: "zerovec",
-        version: "0.11.8",
+        version: "0.11.9",
         license: "Unicode-3.0",
     },
     Credit {
         name: "zerovec-derive",
-        version: "0.11.6",
+        version: "0.11.7",
         license: "Unicode-3.0",
     },
     Credit {
@@ -1536,12 +1581,12 @@ pub static WINDOWS: &[Credit] = &[
     },
     Credit {
         name: "zip",
-        version: "2.6.1",
+        version: "8.6.0",
         license: "MIT",
     },
     Credit {
         name: "zip",
-        version: "8.6.0",
+        version: "9.7.3",
         license: "MIT",
     },
     Credit {
@@ -1561,12 +1606,22 @@ pub static WINDOWS: &[Credit] = &[
     },
     Credit {
         name: "zstd",
-        version: "0.13.3",
-        license: "MIT",
+        version: "0.13.4",
+        license: "BSD-3-Clause",
+    },
+    Credit {
+        name: "zstd",
+        version: "0.14.3",
+        license: "BSD-3-Clause",
     },
     Credit {
         name: "zstd-safe",
-        version: "7.3.0",
+        version: "7.4.0",
+        license: "BSD-3-Clause",
+    },
+    Credit {
+        name: "zstd-safe",
+        version: "8.2.0",
         license: "BSD-3-Clause",
     },
     Credit {
@@ -1624,6 +1679,11 @@ pub static LINUX: &[Credit] = &[
         license: "MIT OR Apache-2.0",
     },
     Credit {
+        name: "aes",
+        version: "0.9.4",
+        license: "MIT OR Apache-2.0",
+    },
+    Credit {
         name: "ahash",
         version: "0.8.12",
         license: "MIT OR Apache-2.0",
@@ -1675,7 +1735,7 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "async-executor",
-        version: "1.14.0",
+        version: "1.14.1",
         license: "Apache-2.0 OR MIT",
     },
     Credit {
@@ -1690,7 +1750,7 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "async-lock",
-        version: "3.4.2",
+        version: "3.5.0",
         license: "Apache-2.0 OR MIT",
     },
     Credit {
@@ -1864,14 +1924,19 @@ pub static LINUX: &[Credit] = &[
         license: "MIT OR Apache-2.0",
     },
     Credit {
-        name: "chrono",
-        version: "0.4.45",
+        name: "cipher",
+        version: "0.4.4",
         license: "MIT OR Apache-2.0",
     },
     Credit {
         name: "cipher",
-        version: "0.4.4",
+        version: "0.5.2",
         license: "MIT OR Apache-2.0",
+    },
+    Credit {
+        name: "cmov",
+        version: "0.5.4",
+        license: "Apache-2.0 OR MIT",
     },
     Credit {
         name: "color_quant",
@@ -1890,13 +1955,18 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "constant_time_eq",
-        version: "0.3.1",
+        version: "0.4.2",
         license: "CC0-1.0 OR MIT-0 OR Apache-2.0",
     },
     Credit {
         name: "constant_time_eq",
-        version: "0.4.2",
+        version: "0.6.2",
         license: "CC0-1.0 OR MIT-0 OR Apache-2.0",
+    },
+    Credit {
+        name: "cpubits",
+        version: "0.1.1",
+        license: "MIT OR Apache-2.0",
     },
     Credit {
         name: "cpufeatures",
@@ -1910,7 +1980,7 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "crc32fast",
-        version: "1.5.3",
+        version: "1.5.4",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -1942,6 +2012,11 @@ pub static LINUX: &[Credit] = &[
         name: "crypto-common",
         version: "0.2.2",
         license: "MIT OR Apache-2.0",
+    },
+    Credit {
+        name: "ctutils",
+        version: "0.4.8",
+        license: "Apache-2.0 OR MIT",
     },
     Credit {
         name: "cursor-icon",
@@ -2145,7 +2220,7 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "flate2",
-        version: "1.1.10",
+        version: "1.1.11",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -2175,7 +2250,7 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "form_urlencoded",
-        version: "1.2.2",
+        version: "1.2.3",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -2255,7 +2330,7 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "globset",
-        version: "0.4.20",
+        version: "0.4.21",
         license: "Unlicense OR MIT",
     },
     Credit {
@@ -2305,7 +2380,7 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "hmac",
-        version: "0.12.1",
+        version: "0.13.0",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -2324,43 +2399,38 @@ pub static LINUX: &[Credit] = &[
         license: "MIT OR Apache-2.0",
     },
     Credit {
-        name: "iana-time-zone",
-        version: "0.1.65",
-        license: "MIT OR Apache-2.0",
-    },
-    Credit {
         name: "icu_collections",
-        version: "2.3.0",
+        version: "2.4.0",
         license: "Unicode-3.0",
     },
     Credit {
         name: "icu_locale_core",
-        version: "2.3.0",
+        version: "2.4.0",
         license: "Unicode-3.0",
     },
     Credit {
         name: "icu_normalizer",
-        version: "2.3.0",
+        version: "2.4.0",
         license: "Unicode-3.0",
     },
     Credit {
         name: "icu_normalizer_data",
-        version: "2.3.0",
+        version: "2.4.0",
         license: "Unicode-3.0",
     },
     Credit {
         name: "icu_properties",
-        version: "2.3.0",
+        version: "2.4.0",
         license: "Unicode-3.0",
     },
     Credit {
         name: "icu_properties_data",
-        version: "2.3.0",
+        version: "2.4.0",
         license: "Unicode-3.0",
     },
     Credit {
         name: "icu_provider",
-        version: "2.3.1",
+        version: "2.4.0",
         license: "Unicode-3.0",
     },
     Credit {
@@ -2409,9 +2479,24 @@ pub static LINUX: &[Credit] = &[
         license: "MIT OR Apache-2.0",
     },
     Credit {
+        name: "inout",
+        version: "0.2.6",
+        license: "MIT OR Apache-2.0",
+    },
+    Credit {
         name: "itoa",
         version: "1.0.18",
         license: "MIT OR Apache-2.0",
+    },
+    Credit {
+        name: "jiff",
+        version: "1.1.1",
+        license: "Unlicense OR MIT",
+    },
+    Credit {
+        name: "jiff-core",
+        version: "1.1.1",
+        license: "Unlicense OR MIT",
     },
     Credit {
         name: "kurbo",
@@ -2430,7 +2515,7 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "libbz2-rs-sys",
-        version: "0.2.5",
+        version: "0.2.6",
         license: "bzip2-1.0.6",
     },
     Credit {
@@ -2470,7 +2555,7 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "log",
-        version: "0.4.34",
+        version: "0.4.35",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -2490,7 +2575,7 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "memmap2",
-        version: "0.9.11",
+        version: "0.9.12",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -2500,7 +2585,7 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "mime",
-        version: "0.3.17",
+        version: "0.3.18",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -2590,7 +2675,7 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "pbkdf2",
-        version: "0.12.2",
+        version: "0.13.0",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -2795,7 +2880,7 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "rustix",
-        version: "1.1.5",
+        version: "1.1.6",
         license: "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
     },
     Credit {
@@ -2855,7 +2940,7 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "serde_json",
-        version: "1.0.154",
+        version: "1.0.157",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -2865,12 +2950,7 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "serde_spanned",
-        version: "1.1.2",
-        license: "MIT OR Apache-2.0",
-    },
-    Credit {
-        name: "sha1",
-        version: "0.10.7",
+        version: "1.1.3",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -2925,7 +3005,7 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "smallvec",
-        version: "1.16.3",
+        version: "1.16.5",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -2975,7 +3055,7 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "svgtypes",
-        version: "0.16.1",
+        version: "0.16.2",
         license: "Apache-2.0 OR MIT",
     },
     Credit {
@@ -3065,7 +3145,7 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "tinystr",
-        version: "0.8.4",
+        version: "0.8.5",
         license: "Unicode-3.0",
     },
     Credit {
@@ -3075,17 +3155,17 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "toml",
-        version: "1.1.8+spec-1.1.0",
+        version: "1.2.1+spec-1.1.0",
         license: "MIT OR Apache-2.0",
     },
     Credit {
         name: "toml_datetime",
-        version: "1.1.2+spec-1.1.0",
+        version: "1.1.3+spec-1.1.0",
         license: "MIT OR Apache-2.0",
     },
     Credit {
         name: "toml_edit",
-        version: "0.25.17+spec-1.1.0",
+        version: "0.25.19+spec-1.1.0",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -3095,7 +3175,7 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "toml_writer",
-        version: "1.1.3+spec-1.1.0",
+        version: "1.2.0+spec-1.1.0",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -3115,7 +3195,7 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "trash",
-        version: "5.2.9",
+        version: "5.3.0",
         license: "MIT",
     },
     Credit {
@@ -3126,6 +3206,11 @@ pub static LINUX: &[Credit] = &[
     Credit {
         name: "typed-path",
         version: "0.12.4",
+        license: "MIT OR Apache-2.0",
+    },
+    Credit {
+        name: "typed-path",
+        version: "0.13.0",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -3150,7 +3235,7 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "unicode-script",
-        version: "0.5.8",
+        version: "0.5.9",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -3195,7 +3280,7 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "url",
-        version: "2.5.8",
+        version: "2.5.9",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -3220,12 +3305,17 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "utf8_iter",
-        version: "1.0.4",
+        version: "1.1.0",
+        license: "Apache-2.0 OR MIT",
+    },
+    Credit {
+        name: "utf_types",
+        version: "1.0.0",
         license: "Apache-2.0 OR MIT",
     },
     Credit {
         name: "uuid",
-        version: "1.28.0",
+        version: "1.29.1",
         license: "Apache-2.0 OR MIT",
     },
     Credit {
@@ -3310,7 +3400,7 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "webbrowser",
-        version: "1.2.4",
+        version: "1.2.6",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -3320,7 +3410,7 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "webpki-roots",
-        version: "1.0.10",
+        version: "1.0.11",
         license: "CDLA-Permissive-2.0",
     },
     Credit {
@@ -3340,7 +3430,7 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "winnow",
-        version: "1.0.4",
+        version: "1.0.5",
         license: "MIT",
     },
     Credit {
@@ -3365,7 +3455,7 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "xattr",
-        version: "1.6.1",
+        version: "1.7.0",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -3410,7 +3500,7 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "yoke",
-        version: "0.8.3",
+        version: "0.8.4",
         license: "Unicode-3.0",
     },
     Credit {
@@ -3450,7 +3540,7 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "zcheapstr",
-        version: "1.1.0",
+        version: "1.2.0",
         license: "MIT",
     },
     Credit {
@@ -3485,12 +3575,12 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "zerovec",
-        version: "0.11.8",
+        version: "0.11.9",
         license: "Unicode-3.0",
     },
     Credit {
         name: "zerovec-derive",
-        version: "0.11.6",
+        version: "0.11.7",
         license: "Unicode-3.0",
     },
     Credit {
@@ -3500,12 +3590,12 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "zip",
-        version: "2.6.1",
+        version: "8.6.0",
         license: "MIT",
     },
     Credit {
         name: "zip",
-        version: "8.6.0",
+        version: "9.7.3",
         license: "MIT",
     },
     Credit {
@@ -3525,12 +3615,22 @@ pub static LINUX: &[Credit] = &[
     },
     Credit {
         name: "zstd",
-        version: "0.13.3",
-        license: "MIT",
+        version: "0.13.4",
+        license: "BSD-3-Clause",
+    },
+    Credit {
+        name: "zstd",
+        version: "0.14.3",
+        license: "BSD-3-Clause",
     },
     Credit {
         name: "zstd-safe",
-        version: "7.3.0",
+        version: "7.4.0",
+        license: "BSD-3-Clause",
+    },
+    Credit {
+        name: "zstd-safe",
+        version: "8.2.0",
         license: "BSD-3-Clause",
     },
     Credit {
@@ -3605,6 +3705,11 @@ pub static MACOS: &[Credit] = &[
     Credit {
         name: "aes",
         version: "0.8.4",
+        license: "MIT OR Apache-2.0",
+    },
+    Credit {
+        name: "aes",
+        version: "0.9.4",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -3748,14 +3853,19 @@ pub static MACOS: &[Credit] = &[
         license: "MIT OR Apache-2.0",
     },
     Credit {
-        name: "chrono",
-        version: "0.4.45",
+        name: "cipher",
+        version: "0.4.4",
         license: "MIT OR Apache-2.0",
     },
     Credit {
         name: "cipher",
-        version: "0.4.4",
+        version: "0.5.2",
         license: "MIT OR Apache-2.0",
+    },
+    Credit {
+        name: "cmov",
+        version: "0.5.4",
+        license: "Apache-2.0 OR MIT",
     },
     Credit {
         name: "cocoa",
@@ -3779,12 +3889,12 @@ pub static MACOS: &[Credit] = &[
     },
     Credit {
         name: "constant_time_eq",
-        version: "0.3.1",
+        version: "0.4.2",
         license: "CC0-1.0 OR MIT-0 OR Apache-2.0",
     },
     Credit {
         name: "constant_time_eq",
-        version: "0.4.2",
+        version: "0.6.2",
         license: "CC0-1.0 OR MIT-0 OR Apache-2.0",
     },
     Credit {
@@ -3823,6 +3933,11 @@ pub static MACOS: &[Credit] = &[
         license: "MIT OR Apache-2.0",
     },
     Credit {
+        name: "cpubits",
+        version: "0.1.1",
+        license: "MIT OR Apache-2.0",
+    },
+    Credit {
         name: "cpufeatures",
         version: "0.2.17",
         license: "MIT OR Apache-2.0",
@@ -3834,7 +3949,7 @@ pub static MACOS: &[Credit] = &[
     },
     Credit {
         name: "crc32fast",
-        version: "1.5.3",
+        version: "1.5.4",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -3866,6 +3981,11 @@ pub static MACOS: &[Credit] = &[
         name: "crypto-common",
         version: "0.2.2",
         license: "MIT OR Apache-2.0",
+    },
+    Credit {
+        name: "ctutils",
+        version: "0.4.8",
+        license: "Apache-2.0 OR MIT",
     },
     Credit {
         name: "cursor-icon",
@@ -4029,7 +4149,7 @@ pub static MACOS: &[Credit] = &[
     },
     Credit {
         name: "flate2",
-        version: "1.1.10",
+        version: "1.1.11",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -4059,7 +4179,7 @@ pub static MACOS: &[Credit] = &[
     },
     Credit {
         name: "form_urlencoded",
-        version: "1.2.2",
+        version: "1.2.3",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -4070,11 +4190,6 @@ pub static MACOS: &[Credit] = &[
     Credit {
         name: "getrandom",
         version: "0.2.17",
-        license: "MIT OR Apache-2.0",
-    },
-    Credit {
-        name: "getrandom",
-        version: "0.3.4",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -4094,7 +4209,7 @@ pub static MACOS: &[Credit] = &[
     },
     Credit {
         name: "globset",
-        version: "0.4.20",
+        version: "0.4.21",
         license: "Unlicense OR MIT",
     },
     Credit {
@@ -4129,7 +4244,7 @@ pub static MACOS: &[Credit] = &[
     },
     Credit {
         name: "hmac",
-        version: "0.12.1",
+        version: "0.13.0",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -4148,43 +4263,38 @@ pub static MACOS: &[Credit] = &[
         license: "MIT OR Apache-2.0",
     },
     Credit {
-        name: "iana-time-zone",
-        version: "0.1.65",
-        license: "MIT OR Apache-2.0",
-    },
-    Credit {
         name: "icu_collections",
-        version: "2.3.0",
+        version: "2.4.0",
         license: "Unicode-3.0",
     },
     Credit {
         name: "icu_locale_core",
-        version: "2.3.0",
+        version: "2.4.0",
         license: "Unicode-3.0",
     },
     Credit {
         name: "icu_normalizer",
-        version: "2.3.0",
+        version: "2.4.0",
         license: "Unicode-3.0",
     },
     Credit {
         name: "icu_normalizer_data",
-        version: "2.3.0",
+        version: "2.4.0",
         license: "Unicode-3.0",
     },
     Credit {
         name: "icu_properties",
-        version: "2.3.0",
+        version: "2.4.0",
         license: "Unicode-3.0",
     },
     Credit {
         name: "icu_properties_data",
-        version: "2.3.0",
+        version: "2.4.0",
         license: "Unicode-3.0",
     },
     Credit {
         name: "icu_provider",
-        version: "2.3.1",
+        version: "2.4.0",
         license: "Unicode-3.0",
     },
     Credit {
@@ -4223,9 +4333,24 @@ pub static MACOS: &[Credit] = &[
         license: "MIT OR Apache-2.0",
     },
     Credit {
+        name: "inout",
+        version: "0.2.6",
+        license: "MIT OR Apache-2.0",
+    },
+    Credit {
         name: "itoa",
         version: "1.0.18",
         license: "MIT OR Apache-2.0",
+    },
+    Credit {
+        name: "jiff",
+        version: "1.1.1",
+        license: "Unlicense OR MIT",
+    },
+    Credit {
+        name: "jiff-core",
+        version: "1.1.1",
+        license: "Unlicense OR MIT",
     },
     Credit {
         name: "kurbo",
@@ -4239,7 +4364,7 @@ pub static MACOS: &[Credit] = &[
     },
     Credit {
         name: "libbz2-rs-sys",
-        version: "0.2.5",
+        version: "0.2.6",
         license: "bzip2-1.0.6",
     },
     Credit {
@@ -4269,7 +4394,7 @@ pub static MACOS: &[Credit] = &[
     },
     Credit {
         name: "log",
-        version: "0.4.34",
+        version: "0.4.35",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -4299,7 +4424,7 @@ pub static MACOS: &[Credit] = &[
     },
     Credit {
         name: "mime",
-        version: "0.3.17",
+        version: "0.3.18",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -4321,6 +4446,11 @@ pub static MACOS: &[Credit] = &[
         name: "moxcms",
         version: "0.8.1",
         license: "BSD-3-Clause OR Apache-2.0",
+    },
+    Credit {
+        name: "nix",
+        version: "0.32.0",
+        license: "MIT",
     },
     Credit {
         name: "nohash-hasher",
@@ -4464,7 +4594,7 @@ pub static MACOS: &[Credit] = &[
     },
     Credit {
         name: "pbkdf2",
-        version: "0.12.2",
+        version: "0.13.0",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -4599,7 +4729,7 @@ pub static MACOS: &[Credit] = &[
     },
     Credit {
         name: "rustix",
-        version: "1.1.5",
+        version: "1.1.6",
         license: "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
     },
     Credit {
@@ -4649,17 +4779,12 @@ pub static MACOS: &[Credit] = &[
     },
     Credit {
         name: "serde_json",
-        version: "1.0.154",
+        version: "1.0.157",
         license: "MIT OR Apache-2.0",
     },
     Credit {
         name: "serde_spanned",
-        version: "1.1.2",
-        license: "MIT OR Apache-2.0",
-    },
-    Credit {
-        name: "sha1",
-        version: "0.10.7",
+        version: "1.1.3",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -4694,7 +4819,7 @@ pub static MACOS: &[Credit] = &[
     },
     Credit {
         name: "smallvec",
-        version: "1.16.3",
+        version: "1.16.5",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -4804,17 +4929,17 @@ pub static MACOS: &[Credit] = &[
     },
     Credit {
         name: "tinystr",
-        version: "0.8.4",
+        version: "0.8.5",
         license: "Unicode-3.0",
     },
     Credit {
         name: "toml",
-        version: "1.1.8+spec-1.1.0",
+        version: "1.2.1+spec-1.1.0",
         license: "MIT OR Apache-2.0",
     },
     Credit {
         name: "toml_datetime",
-        version: "1.1.2+spec-1.1.0",
+        version: "1.1.3+spec-1.1.0",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -4824,7 +4949,7 @@ pub static MACOS: &[Credit] = &[
     },
     Credit {
         name: "toml_writer",
-        version: "1.1.3+spec-1.1.0",
+        version: "1.2.0+spec-1.1.0",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -4844,7 +4969,7 @@ pub static MACOS: &[Credit] = &[
     },
     Credit {
         name: "trash",
-        version: "5.2.9",
+        version: "5.3.0",
         license: "MIT",
     },
     Credit {
@@ -4855,6 +4980,11 @@ pub static MACOS: &[Credit] = &[
     Credit {
         name: "typed-path",
         version: "0.12.4",
+        license: "MIT OR Apache-2.0",
+    },
+    Credit {
+        name: "typed-path",
+        version: "0.13.0",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -4909,7 +5039,7 @@ pub static MACOS: &[Credit] = &[
     },
     Credit {
         name: "url",
-        version: "2.5.8",
+        version: "2.5.9",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -4924,12 +5054,17 @@ pub static MACOS: &[Credit] = &[
     },
     Credit {
         name: "utf8_iter",
-        version: "1.0.4",
+        version: "1.1.0",
+        license: "Apache-2.0 OR MIT",
+    },
+    Credit {
+        name: "utf_types",
+        version: "1.0.0",
         license: "Apache-2.0 OR MIT",
     },
     Credit {
         name: "uuid",
-        version: "1.28.0",
+        version: "1.29.1",
         license: "Apache-2.0 OR MIT",
     },
     Credit {
@@ -4959,7 +5094,7 @@ pub static MACOS: &[Credit] = &[
     },
     Credit {
         name: "webbrowser",
-        version: "1.2.4",
+        version: "1.2.6",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -4969,7 +5104,7 @@ pub static MACOS: &[Credit] = &[
     },
     Credit {
         name: "webpki-roots",
-        version: "1.0.10",
+        version: "1.0.11",
         license: "CDLA-Permissive-2.0",
     },
     Credit {
@@ -4989,7 +5124,7 @@ pub static MACOS: &[Credit] = &[
     },
     Credit {
         name: "winnow",
-        version: "1.0.4",
+        version: "1.0.5",
         license: "MIT",
     },
     Credit {
@@ -4999,7 +5134,7 @@ pub static MACOS: &[Credit] = &[
     },
     Credit {
         name: "xattr",
-        version: "1.6.1",
+        version: "1.7.0",
         license: "MIT OR Apache-2.0",
     },
     Credit {
@@ -5019,7 +5154,7 @@ pub static MACOS: &[Credit] = &[
     },
     Credit {
         name: "yoke",
-        version: "0.8.3",
+        version: "0.8.4",
         license: "Unicode-3.0",
     },
     Credit {
@@ -5064,12 +5199,12 @@ pub static MACOS: &[Credit] = &[
     },
     Credit {
         name: "zerovec",
-        version: "0.11.8",
+        version: "0.11.9",
         license: "Unicode-3.0",
     },
     Credit {
         name: "zerovec-derive",
-        version: "0.11.6",
+        version: "0.11.7",
         license: "Unicode-3.0",
     },
     Credit {
@@ -5079,12 +5214,12 @@ pub static MACOS: &[Credit] = &[
     },
     Credit {
         name: "zip",
-        version: "2.6.1",
+        version: "8.6.0",
         license: "MIT",
     },
     Credit {
         name: "zip",
-        version: "8.6.0",
+        version: "9.7.3",
         license: "MIT",
     },
     Credit {
@@ -5104,12 +5239,22 @@ pub static MACOS: &[Credit] = &[
     },
     Credit {
         name: "zstd",
-        version: "0.13.3",
-        license: "MIT",
+        version: "0.13.4",
+        license: "BSD-3-Clause",
+    },
+    Credit {
+        name: "zstd",
+        version: "0.14.3",
+        license: "BSD-3-Clause",
     },
     Credit {
         name: "zstd-safe",
-        version: "7.3.0",
+        version: "7.4.0",
+        license: "BSD-3-Clause",
+    },
+    Credit {
+        name: "zstd-safe",
+        version: "8.2.0",
         license: "BSD-3-Clause",
     },
     Credit {

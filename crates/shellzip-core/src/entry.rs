@@ -3,7 +3,9 @@
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use chrono::{Datelike, Local, TimeZone, Timelike};
+use jiff::Timestamp;
+use jiff::civil::DateTime;
+use jiff::tz::TimeZone;
 
 /// What an archive member is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,16 +98,13 @@ pub fn format_time(time: Option<SystemTime>) -> String {
     let Some(time) = time else {
         return "-".to_string();
     };
-    let Ok(duration) = time.duration_since(UNIX_EPOCH) else {
+    if time.duration_since(UNIX_EPOCH).is_err() {
+        return "-".to_string();
+    }
+    let Some(local) = local_zoned(time) else {
         return "-".to_string();
     };
-    let Some(local) = Local
-        .timestamp_opt(duration.as_secs() as i64, duration.subsec_nanos())
-        .single()
-    else {
-        return "-".to_string();
-    };
-    local.format("%Y-%m-%d %H:%M").to_string()
+    local.strftime("%Y-%m-%d %H:%M").to_string()
 }
 
 /// `d0644` / `l0777` style attributes for a technical listing.
@@ -163,10 +162,8 @@ pub(crate) fn member_key(name: &str) -> String {
 /// Local calendar parts for the ZIP DOS timestamp. Out-of-range values yield `None`.
 pub fn dos_parts(time: Option<SystemTime>) -> Option<(u16, u8, u8, u8, u8, u8)> {
     let time = time?;
-    let duration = time.duration_since(UNIX_EPOCH).ok()?;
-    let local = Local
-        .timestamp_opt(duration.as_secs() as i64, duration.subsec_nanos())
-        .single()?;
+    time.duration_since(UNIX_EPOCH).ok()?;
+    let local = local_zoned(time)?;
     Some((
         local.year().try_into().ok()?,
         local.month().try_into().ok()?,
@@ -175,6 +172,43 @@ pub fn dos_parts(time: Option<SystemTime>) -> Option<(u16, u8, u8, u8, u8, u8)> 
         local.minute().try_into().ok()?,
         local.second().try_into().ok()?,
     ))
+}
+
+fn local_zoned(time: SystemTime) -> Option<jiff::ZonedDateTime> {
+    let timestamp = Timestamp::try_from(time).ok()?;
+    Some(timestamp.to_zoned_datetime(TimeZone::system()))
+}
+
+/// Convert a local civil timestamp to [`SystemTime`].
+///
+/// Ambiguous or skipped local times, such as a DST fold or gap, yield `None`.
+pub(crate) fn system_time_from_local(
+    year: i32,
+    month: u32,
+    day: u32,
+    hour: u32,
+    minute: u32,
+    second: u32,
+) -> Option<SystemTime> {
+    let datetime = DateTime::new(
+        i16::try_from(year).ok()?,
+        i8::try_from(month).ok()?,
+        i8::try_from(day).ok()?,
+        i8::try_from(hour).ok()?,
+        i8::try_from(minute).ok()?,
+        i8::try_from(second).ok()?,
+        0,
+    )
+    .ok()?;
+    let zoned = TimeZone::system()
+        .to_ambiguous_zoned_datetime(datetime)
+        .unambiguous()
+        .ok()?;
+    let secs = zoned.timestamp().as_second();
+    if secs < 0 {
+        return None;
+    }
+    Some(UNIX_EPOCH + std::time::Duration::from_secs(u64::try_from(secs).ok()?))
 }
 
 /// Join path components with `/` and no leading `./`.

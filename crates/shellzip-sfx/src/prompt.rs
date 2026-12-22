@@ -484,6 +484,7 @@ unsafe extern "system" fn password_dialog_proc(
 }
 
 #[cfg(windows)]
+#[allow(unsafe_code)] // password dialog procedure stores userdata and ends the dialog
 fn password_dialog_proc_inner(
     hwnd: windows_sys::Win32::Foundation::HWND,
     msg: u32,
@@ -498,24 +499,31 @@ fn password_dialog_proc_inner(
     let command_id = |wparam: WPARAM| u16::try_from(wparam & 0xffff).unwrap_or(0);
     match msg {
         WM_INITDIALOG => {
+            // SAFETY: Win32 calls this as the password dialog procedure.
+            // `lparam` is the `PasswordSlot` pointer passed to
+            // `DialogBoxIndirectParamW`, and `hwnd` is that dialog.
             unsafe {
                 SetWindowLongPtrW(hwnd, GWLP_USERDATA, lparam);
             }
             1
         }
         WM_COMMAND if command_id(wparam) == 1 => {
+            // SAFETY: `hwnd` is the password dialog. `WM_INITDIALOG` stored
+            // the live `PasswordSlot` in `GWLP_USERDATA`.
             unsafe {
                 accept_password(hwnd);
             }
             1
         }
         WM_COMMAND if command_id(wparam) == 2 => {
+            // SAFETY: `hwnd` is the live password dialog being cancelled.
             unsafe {
                 let _ = EndDialog(hwnd, 2);
             }
             1
         }
         WM_CLOSE => {
+            // SAFETY: `hwnd` is the live password dialog being closed.
             unsafe {
                 let _ = EndDialog(hwnd, 2);
             }

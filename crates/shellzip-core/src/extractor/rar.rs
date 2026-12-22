@@ -12,9 +12,8 @@ use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
 
-use chrono::TimeZone;
 use unrar::error::{Code, UnrarError};
 use unrar::{Archive, CursorBeforeFile, CursorBeforeHeader, List, OpenArchive, Process};
 
@@ -559,14 +558,14 @@ fn dos_time(stamp: u32) -> Option<SystemTime> {
     let day = date & 0x1F;
     let month = (date >> 5) & 0x0F;
     let year = 1980u32 + (date >> 9);
-    let naive = chrono::NaiveDate::from_ymd_opt(i32::try_from(year).ok()?, month, day)?
-        .and_hms_opt(hour, minute, second)?;
-    let local = chrono::Local.from_local_datetime(&naive).single()?;
-    let secs = local.timestamp();
-    if secs < 0 {
-        return None;
-    }
-    Some(UNIX_EPOCH + std::time::Duration::from_secs(u64::try_from(secs).ok()?))
+    crate::entry::system_time_from_local(
+        i32::try_from(year).ok()?,
+        month,
+        day,
+        hour,
+        minute,
+        second,
+    )
 }
 
 fn map_unrar(err: UnrarError, had_password: bool) -> Error {
