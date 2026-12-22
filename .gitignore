@@ -11,3 +11,6 @@
 # Local graphify knowledge graph (regenerate with `graphify update .`)
 /graphify-out/
 
+# Local rust-review output; do not commit.
+/.rust-review-results/
+
