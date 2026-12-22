@@ -1,6 +1,6 @@
 //! Archive readers and the high-level extract/test entry points.
 
-mod policy;
+pub(crate) mod policy;
 #[cfg(feature = "rar")]
 mod rar;
 #[cfg(feature = "sevenz")]

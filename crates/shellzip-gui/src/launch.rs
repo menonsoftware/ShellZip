@@ -245,5 +245,9 @@ mod tests {
             extract_here_named_dir(std::path::Path::new("backup.tar.gz")),
             PathBuf::from(".").join("backup")
         );
+        assert_eq!(
+            extract_here_named_dir(std::path::Path::new("/tmp/...zip")),
+            PathBuf::from("/tmp").join("archive")
+        );
     }
 }

@@ -134,6 +134,29 @@ pub fn ensure_dir(dir: &Path) -> Result<(), Error> {
             }
         }
     }
+    // Recheck after the walk so a swapped parent is refused before the caller writes.
+    let mut current = PathBuf::new();
+    for component in abs.components() {
+        current.push(component);
+        match std::fs::symlink_metadata(&current) {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                return Err(Error::UnsafePath(format!(
+                    "refusing to follow symlink {}",
+                    current.display()
+                )));
+            }
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => {
+                return Err(Error::Usage(format!(
+                    "{} exists and is not a directory",
+                    current.display()
+                )));
+            }
+            Err(err) => {
+                return Err(Error::io(format!("inspect {}", current.display()), err));
+            }
+        }
+    }
     Ok(())
 }
 

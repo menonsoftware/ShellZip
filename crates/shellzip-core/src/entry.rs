@@ -145,11 +145,19 @@ pub fn format_blake(hash: Option<&[u8; 32]>) -> String {
 }
 
 /// Archive name used to decide whether two members are the same file.
+///
+/// Empty and `.` components are dropped so `payload` and `.//payload` match,
+/// which is the same folding extract uses before `safe_rel`.
 pub(crate) fn member_key(name: &str) -> String {
-    name.trim()
-        .trim_start_matches("./")
-        .trim_end_matches(['/', '\\'])
-        .replace('\\', "/")
+    let norm = name.trim().replace('\\', "/");
+    let mut parts = Vec::new();
+    for component in norm.split('/') {
+        if component.is_empty() || component == "." {
+            continue;
+        }
+        parts.push(component);
+    }
+    parts.join("/")
 }
 
 /// Local calendar parts for the ZIP DOS timestamp. Out-of-range values yield `None`.
@@ -181,4 +189,17 @@ pub fn to_archive_path(path: &Path) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::member_key;
+
+    #[test]
+    fn member_key_folds_dot_and_empty_components() {
+        assert_eq!(member_key("payload"), "payload");
+        assert_eq!(member_key(".//payload"), "payload");
+        assert_eq!(member_key("./dir/./file.txt"), "dir/file.txt");
+        assert_eq!(member_key("dir\\file.txt"), "dir/file.txt");
+    }
 }

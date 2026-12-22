@@ -44,6 +44,11 @@ pub fn list_sevenz(
         return Ok(entries);
     }
     let had_password = password.is_some();
+    let mut budget = Budget::for_archive(
+        path,
+        crate::options::DEFAULT_MAX_BYTES,
+        crate::options::DEFAULT_MAX_RATIO,
+    );
     let mut iter = archive
         .entries()
         .map_err(|err| map_zesven(err, had_password))?;
@@ -56,6 +61,7 @@ pub fn list_sevenz(
         let hash_this =
             !member.is_directory && !member.is_anti && !(member.encrypted && password.is_none());
         if hash_this {
+            budget.reserve(member.size, None)?;
             let mut hasher = Blake2spWriter::new();
             let mut ignored = 0u64;
             let mut writer = ProgressWrite {
@@ -63,7 +69,11 @@ pub fn list_sevenz(
                 progress: &crate::progress::NopProgress,
                 written: &mut ignored,
             };
-            iter.extract_current_to(&mut writer)
+            let mut capped = BudgetWriter {
+                inner: &mut writer,
+                budget: &mut budget,
+            };
+            iter.extract_current_to(&mut capped)
                 .map_err(|err| map_zesven(err, had_password))?;
             if let Some(slot) = entries.get_mut(index) {
                 slot.blake2sp = Some(hasher.finish());
@@ -351,6 +361,13 @@ fn write_member<R: std::io::Read + std::io::Seek + Send>(
             iter.extract_current_to(&mut capped)
                 .map_err(|err| map_zesven(err, ctx.had_password))?;
         }
+        if u64::try_from(target.len()).unwrap_or(u64::MAX) > super::policy::MAX_LINK_TARGET {
+            return Err(Error::Archive(format!(
+                "symlink `{}` target is longer than {} bytes",
+                member.name,
+                super::policy::MAX_LINK_TARGET
+            )));
+        }
         let target = String::from_utf8(target).map_err(|_| {
             Error::Archive(format!("symlink `{}` target is not UTF-8", member.name))
         })?;
@@ -378,21 +395,26 @@ fn write_member<R: std::io::Read + std::io::Seek + Send>(
         Destination::Write(dest) => {
             let had_password = ctx.had_password;
             let progress = ctx.progress;
-            super::policy::write_atomic(&dest, ctx.opts.keep_broken, |out| {
-                let mut written = 0u64;
-                let mut capped = BudgetWriter {
-                    inner: out,
-                    budget: ctx.budget,
-                };
-                let mut writer = ProgressWrite {
-                    inner: &mut capped,
-                    progress,
-                    written: &mut written,
-                };
-                iter.extract_current_to(&mut writer)
-                    .map_err(|err| map_zesven(err, had_password))?;
-                Ok(())
-            })?;
+            super::policy::write_atomic_replace(
+                &dest,
+                ctx.opts.keep_broken,
+                super::policy::may_replace(ctx.opts, &dest),
+                |out| {
+                    let mut written = 0u64;
+                    let mut capped = BudgetWriter {
+                        inner: out,
+                        budget: ctx.budget,
+                    };
+                    let mut writer = ProgressWrite {
+                        inner: &mut capped,
+                        progress,
+                        written: &mut written,
+                    };
+                    iter.extract_current_to(&mut writer)
+                        .map_err(|err| map_zesven(err, had_password))?;
+                    Ok(())
+                },
+            )?;
             if let Err(err) = restore_entry_time(&dest, modified, ctx.opts) {
                 ctx.report.warnings.push(err.to_string());
             }

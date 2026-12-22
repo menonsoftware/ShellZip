@@ -425,7 +425,10 @@ fn install_shell_dll(source: &Path) -> Result<PathBuf, IntegrateError> {
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent)?;
     }
-    let same = source.canonicalize().ok() == dest.canonicalize().ok() && dest.is_file();
+    let same = match (source.canonicalize(), dest.canonicalize()) {
+        (Ok(from), Ok(to)) => from == to && dest.is_file(),
+        _ => false,
+    };
     if same {
         return Ok(dest);
     }

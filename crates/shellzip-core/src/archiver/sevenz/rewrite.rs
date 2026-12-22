@@ -12,6 +12,7 @@ use zesven::ArchivePath;
 use super::{SevenZArchiver, archive_path, seven_meta};
 use crate::entry::{EntryMeta, member_key};
 use crate::error::{Error, map_zesven};
+use crate::extractor::policy::{Budget, BudgetWriter};
 use crate::extractor::sevenz::open_streaming;
 use crate::progress::{ProgressReader, ProgressSink, ensure_running};
 
@@ -52,6 +53,11 @@ pub(super) fn keep_mapped(
                 .collect::<HashSet<_>>()
         });
     let mut kept = 0u64;
+    let mut budget = Budget::for_archive(
+        source,
+        crate::options::DEFAULT_MAX_BYTES,
+        crate::options::DEFAULT_MAX_RATIO,
+    );
     let mut iter = archive
         .entries()
         .map_err(|err| map_zesven(err, had_password))?;
@@ -83,15 +89,21 @@ pub(super) fn keep_mapped(
         }
         let meta = seven_meta(&meta_for(&member), false, member.is_symlink);
         let size = member.size;
+        budget.reserve(size, None)?;
         let (mut reader, mut writer) =
             std::io::pipe().map_err(|err| Error::io("open 7z rewrite pipe", err))?;
         // The pipe writer has to be dropped when extraction finishes, or the
         // compressor reads forever. The iterator stays with this loop.
         let extracted = std::thread::scope(|scope| {
             let reading = &mut iter;
+            let budget_ref = &mut budget;
             let producer = scope.spawn(move || {
+                let mut capped = BudgetWriter {
+                    inner: &mut writer,
+                    budget: budget_ref,
+                };
                 reading
-                    .extract_current_to(&mut writer)
+                    .extract_current_to(&mut capped)
                     .map(|_| ())
                     .map_err(|err| map_zesven(err, had_password))
             });

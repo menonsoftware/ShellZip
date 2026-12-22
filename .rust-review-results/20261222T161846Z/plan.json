@@ -1,0 +1,187 @@
+{
+  "run": {
+    "threat_model": "BOTH",
+    "severity_filter": "all",
+    "worker_model": "default",
+    "scope_subpath": ".",
+    "finding_scope_root": ".",
+    "context_roots": ".",
+    "output_dir": "/home/ajaymenon/code/ShellZip/.rust-review-results/20261222T161846Z",
+    "cargo_manifest": "workspace",
+    "has_unsafe": true,
+    "has_ffi": true,
+    "has_concurrency": true,
+    "has_async": false,
+    "has_packed_repr": false,
+    "has_fs_io": true,
+    "active_clusters": [
+      "unsafe-boundary",
+      "memory-safety",
+      "concurrency-locking",
+      "concurrency-data-race",
+      "panic-dos",
+      "recursion-dos",
+      "error-handling",
+      "logic-correctness",
+      "ffi-cross-language",
+      "static-hygiene",
+      "resource-handling",
+      "input-os-safety",
+      "info-disclosure"
+    ],
+    "skipped_clusters": [
+      {"cluster_id": "layout-safety", "reason": "has_packed_repr=false"},
+      {"cluster_id": "async-runtime", "reason": "has_async=false"}
+    ],
+    "worker_count": 21
+  },
+  "workers": [
+    {
+      "worker_id": "worker-1",
+      "cluster_id": "unsafe-boundary",
+      "consolidated": true,
+      "pass_prefixes": ["URAPI", "TRANS", "RAWPTR", "PTRCAST", "REPRC", "ENUMUB", "SAFETYDOC", "DEBUGSAFETY"],
+      "pass_bug_classes": ["unsafe-reaching-api", "transmute-misuse", "raw-pointer-arith", "pointer-cast", "repr-c-layout", "enum-discriminant", "safety-doc", "debug-assert-safety"]
+    },
+    {
+      "worker_id": "worker-2",
+      "cluster_id": "memory-safety-1",
+      "consolidated": false,
+      "pass_prefixes": ["UNINITREAD", "SETLEN", "INVFREE", "UAF"],
+      "pass_bug_classes": ["uninitialized-read", "vec-set-len-uninit", "invalid-free", "use-after-free"]
+    },
+    {
+      "worker_id": "worker-3",
+      "cluster_id": "memory-safety-2",
+      "consolidated": false,
+      "pass_prefixes": ["DFREE", "BOF", "UNIONUB", "PANICUNWIND"],
+      "pass_bug_classes": ["double-free", "buffer-overflow-unsafe", "union-ub", "panic-unwind-unsafe"]
+    },
+    {
+      "worker_id": "worker-4",
+      "cluster_id": "concurrency-locking",
+      "consolidated": true,
+      "pass_prefixes": ["DLOCK", "ABBA", "CONDVAR", "CHANSTARVE", "ONCEREENTRY", "REENTRANT"],
+      "pass_bug_classes": ["double-lock-deadlock", "abba-deadlock", "condvar-misuse", "channel-starvation", "once-reentrancy", "reentrancy-unsafe"]
+    },
+    {
+      "worker_id": "worker-5",
+      "cluster_id": "concurrency-data-race-1",
+      "consolidated": false,
+      "pass_prefixes": ["ATOMICRACE", "UNSAFESYNC", "SENDSYNCBOUND", "SHMRACE"],
+      "pass_bug_classes": ["atomic-race", "unsafe-sync-impl", "send-sync-bounds", "shared-memory-race"]
+    },
+    {
+      "worker_id": "worker-6",
+      "cluster_id": "concurrency-data-race-2",
+      "consolidated": false,
+      "pass_prefixes": ["STATICMUT"],
+      "pass_bug_classes": ["static-mut-race"]
+    },
+    {
+      "worker_id": "worker-7",
+      "cluster_id": "panic-dos-1",
+      "consolidated": false,
+      "pass_prefixes": ["RESEXHAUST", "UNWRAP", "ARITHOFL", "ASSERTREACH"],
+      "pass_bug_classes": ["resource-exhaustion", "unwrap-on-untrusted", "arithmetic-overflow", "assertion-reachable"]
+    },
+    {
+      "worker_id": "worker-8",
+      "cluster_id": "panic-dos-2",
+      "consolidated": false,
+      "pass_prefixes": ["OOBIDX", "STRSLICE", "REFCELLPANIC"],
+      "pass_bug_classes": ["out-of-bounds-index", "str-slice-boundary", "refcell-borrow-panic"]
+    },
+    {
+      "worker_id": "worker-9",
+      "cluster_id": "recursion-dos-1",
+      "consolidated": false,
+      "pass_prefixes": ["RECURSEDES"],
+      "pass_bug_classes": ["recursive-deserialize-stack-overflow"]
+    },
+    {
+      "worker_id": "worker-10",
+      "cluster_id": "recursion-dos-2",
+      "consolidated": false,
+      "pass_prefixes": ["RECURSEFMT"],
+      "pass_bug_classes": ["recursive-format-stack-overflow"]
+    },
+    {
+      "worker_id": "worker-11",
+      "cluster_id": "recursion-dos-3",
+      "consolidated": false,
+      "pass_prefixes": ["RECURSEDROP"],
+      "pass_bug_classes": ["recursive-drop-stack-overflow"]
+    },
+    {
+      "worker_id": "worker-12",
+      "cluster_id": "error-handling-1",
+      "consolidated": false,
+      "pass_prefixes": ["RESDISC", "DROPPANIC", "LOSSYFROM", "LOSSYSTR"],
+      "pass_bug_classes": ["result-discarded", "drop-panic", "lossy-from-into", "lossy-str-conversion"]
+    },
+    {
+      "worker_id": "worker-13",
+      "cluster_id": "error-handling-2",
+      "consolidated": false,
+      "pass_prefixes": ["BUFFLUSH"],
+      "pass_bug_classes": ["bufwriter-unflushed"]
+    },
+    {
+      "worker_id": "worker-14",
+      "cluster_id": "logic-correctness-1",
+      "consolidated": false,
+      "pass_prefixes": ["ORDEQHASH", "TRAITADV", "CLOSUREPANIC", "FLOATEDGE"],
+      "pass_bug_classes": ["ord-eq-hash", "adversarial-trait", "closure-panic", "float-edge"]
+    },
+    {
+      "worker_id": "worker-15",
+      "cluster_id": "logic-correctness-2",
+      "consolidated": false,
+      "pass_prefixes": ["STRCMP", "SERFIELDS", "NONDET", "KEYMUT"],
+      "pass_bug_classes": ["string-comparison", "serialize-struct-mismatch", "nondeterminism", "collection-key-mutation"]
+    },
+    {
+      "worker_id": "worker-16",
+      "cluster_id": "ffi-cross-language-1",
+      "consolidated": false,
+      "pass_prefixes": ["CSTRDANGLE", "ABIMISMATCH", "REPRCPAD", "OPAQUEPTR"],
+      "pass_bug_classes": ["cstring-dangling", "abi-mismatch", "repr-c-padding", "opaque-pointer"]
+    },
+    {
+      "worker_id": "worker-17",
+      "cluster_id": "ffi-cross-language-2",
+      "consolidated": false,
+      "pass_prefixes": ["FOREIGNDROP", "CLOSUREFFI", "DYNFFI"],
+      "pass_bug_classes": ["foreign-drop", "closure-ffi", "dyn-trait-ffi"]
+    },
+    {
+      "worker_id": "worker-18",
+      "cluster_id": "static-hygiene",
+      "consolidated": false,
+      "pass_prefixes": ["CARGOLINT", "MSRV", "DEPRECAPI"],
+      "pass_bug_classes": ["cargo-lint-config", "msrv-mismatch", "deprecated-api"]
+    },
+    {
+      "worker_id": "worker-19",
+      "cluster_id": "resource-handling",
+      "consolidated": false,
+      "pass_prefixes": ["RAWFD", "DROPSKIP"],
+      "pass_bug_classes": ["raw-fd-lifecycle", "destructor-skip"]
+    },
+    {
+      "worker_id": "worker-20",
+      "cluster_id": "input-os-safety",
+      "consolidated": false,
+      "pass_prefixes": ["PATHJOIN", "TOCTOU"],
+      "pass_bug_classes": ["path-traversal-join", "toctou"]
+    },
+    {
+      "worker_id": "worker-21",
+      "cluster_id": "info-disclosure",
+      "consolidated": false,
+      "pass_prefixes": ["PTREXPOSE"],
+      "pass_bug_classes": ["pointer-exposure"]
+    }
+  ]
+}

@@ -27,12 +27,14 @@ pub fn capture(path: &Path, kind: EntryKind) -> Result<EntryMeta, Error> {
 
 /// Restore a modification time. Failures are reported by the caller as warnings.
 pub fn restore_mtime(path: &Path, time: SystemTime) -> Result<(), Error> {
+    refuse_symlink(path)?;
     set_file_mtime(path, FileTime::from_system_time(time))
         .map_err(|err| Error::io(format!("set mtime {}", path.display()), err))
 }
 
 /// Restore unix permission bits. No-op on Windows.
 pub fn restore_mode(path: &Path, mode: u32) -> Result<(), Error> {
+    refuse_symlink(path)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -42,6 +44,18 @@ pub fn restore_mode(path: &Path, mode: u32) -> Result<(), Error> {
     #[cfg(not(unix))]
     {
         let _ = (path, mode);
+    }
+    Ok(())
+}
+
+fn refuse_symlink(path: &Path) -> Result<(), Error> {
+    let meta = std::fs::symlink_metadata(path)
+        .map_err(|err| Error::io(format!("stat {}", path.display()), err))?;
+    if meta.file_type().is_symlink() {
+        return Err(Error::UnsafePath(format!(
+            "refusing to follow symlink {}",
+            path.display()
+        )));
     }
     Ok(())
 }

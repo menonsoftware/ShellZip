@@ -120,36 +120,54 @@ impl IconCache {
         if self.failed.contains(&id) {
             return None;
         }
-        if self.pending.insert(id) {
-            let _ = self.tx.send(Request {
-                key: key.clone(),
-                pixels,
-            });
+        if self.pending.insert(id.clone())
+            && self
+                .tx
+                .send(Request {
+                    key: key.clone(),
+                    pixels,
+                })
+                .is_err()
+        {
+            self.pending.remove(&id);
+            self.failed.insert(id);
+            return None;
         }
         ctx.request_repaint();
         None
     }
 
     fn poll(&mut self, ctx: &egui::Context) {
-        while let Ok(raster) = self.rx.try_recv() {
-            let id = (raster.key, raster.pixels);
-            self.pending.remove(&id);
-            match raster.image.and_then(validated) {
-                Some(image) => {
-                    let color = egui::ColorImage::from_rgba_unmultiplied(
-                        [image.width as usize, image.height as usize],
-                        &image.pixels,
-                    );
-                    self.next_id += 1;
-                    let texture = ctx.load_texture(
-                        format!("shell-icon-{}", self.next_id),
-                        color,
-                        egui::TextureOptions::LINEAR,
-                    );
-                    self.ready.insert(id, texture);
+        loop {
+            match self.rx.try_recv() {
+                Ok(raster) => {
+                    let id = (raster.key, raster.pixels);
+                    self.pending.remove(&id);
+                    match raster.image.and_then(validated) {
+                        Some(image) => {
+                            let color = egui::ColorImage::from_rgba_unmultiplied(
+                                [image.width as usize, image.height as usize],
+                                &image.pixels,
+                            );
+                            self.next_id += 1;
+                            let texture = ctx.load_texture(
+                                format!("shell-icon-{}", self.next_id),
+                                color,
+                                egui::TextureOptions::LINEAR,
+                            );
+                            self.ready.insert(id, texture);
+                        }
+                        None => {
+                            self.failed.insert(id);
+                        }
+                    }
                 }
-                None => {
-                    self.failed.insert(id);
+                Err(mpsc::TryRecvError::Empty) => break,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    for id in self.pending.drain() {
+                        self.failed.insert(id);
+                    }
+                    break;
                 }
             }
         }

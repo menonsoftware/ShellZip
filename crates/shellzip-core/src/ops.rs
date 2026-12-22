@@ -82,7 +82,6 @@ pub fn add_sfx(
         ));
     }
     let scratch = scratch_archive(dest, payload);
-    let _ = std::fs::remove_file(&scratch);
     let mut opts = opts.clone();
     opts.force = true;
     if payload == crate::sfx::SfxPayload::SevenZ && opts.level > 0 {
@@ -113,8 +112,9 @@ fn scratch_archive(dest: &Path, payload: crate::sfx::SfxPayload) -> PathBuf {
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| "archive".to_string());
     std::env::temp_dir().join(format!(
-        ".{name}.{}.{id}.szip-sfx.{}",
+        ".{name}.{}.{id}.{}.szip-sfx.{}",
         std::process::id(),
+        crate::fs::unique_token(),
         payload.extension()
     ))
 }
@@ -869,16 +869,9 @@ impl Drop for Spooled {
 }
 
 fn spool_stdin(input: &mut dyn Read) -> Result<Spooled, Error> {
-    let path = std::env::temp_dir().join(format!(
-        "szip-stdin-{}-{}.bin",
-        std::process::id(),
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|duration| duration.as_nanos())
-            .unwrap_or(0)
-    ));
-    let mut file =
-        File::create(&path).map_err(|err| Error::io(format!("create {}", path.display()), err))?;
+    let path = std::env::temp_dir().join(format!("szip-stdin-{}.bin", crate::fs::unique_token()));
+    let mut file = crate::fs::create_new_file(&path)
+        .map_err(|err| Error::io(format!("create {}", path.display()), err))?;
     let mut buf = Vec::new();
     let len = match crate::fs::copy_chunked(input, &mut file, &mut buf) {
         Ok(len) => len,

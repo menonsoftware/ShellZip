@@ -9,8 +9,8 @@ use chrono::TimeZone;
 use zip::ZipArchive;
 
 use super::policy::{
-    Budget, Destination, copy_limited, destination, mark_extracted, restore_entry_time,
-    symlink_destination, write_atomic,
+    Budget, Destination, copy_limited, destination, mark_extracted, may_replace, read_link_target,
+    restore_entry_time, symlink_destination, write_atomic_replace,
 };
 use crate::entry::{Entry, EntryKind};
 use crate::error::Error;
@@ -22,12 +22,16 @@ use zip::HasZipMetadata;
 /// List every ZIP member. Symlink targets are read when they are small.
 ///
 /// `hash` streams each file payload through BLAKE2sp.
+/// Upper bound on ZIP members kept in a listing. Matches the 7z default.
+const MAX_ZIP_ENTRIES: usize = 1_000_000;
+
 pub fn list_zip(
     path: &Path,
     hash: bool,
     password: Option<&crate::crypto::Password>,
 ) -> Result<Vec<Entry>, Error> {
     let mut archive = open_zip(path)?;
+    refuse_huge_zip(&archive, path)?;
     let mut entries = Vec::with_capacity(archive.len());
     for index in 0..archive.len() {
         let encrypted = archive
@@ -78,14 +82,20 @@ pub fn test_zip(
     limits: &crate::options::ReadLimits,
 ) -> Result<TestReport, Error> {
     let mut archive = open_zip(path)?;
-    let total: u64 = (0..archive.len())
-        .map(|index| {
-            archive
-                .by_index_raw(index)
-                .map(|file| file.size())
-                .unwrap_or(0)
-        })
-        .sum();
+    refuse_huge_zip(&archive, path)?;
+    let mut total = 0u64;
+    for index in 0..archive.len() {
+        let size = archive
+            .by_index_raw(index)
+            .map(|file| file.size())
+            .map_err(|err| annotate(err, path))?;
+        total = total.checked_add(size).ok_or_else(|| {
+            Error::Archive(format!(
+                "ZIP member sizes overflow while testing {}",
+                path.display()
+            ))
+        })?;
+    }
     progress.begin(&format!("test {}", path.display()), total);
     let mut report = TestReport::default();
     let mut budget = Budget::for_archive(path, limits.max_bytes, limits.max_ratio);
@@ -150,18 +160,23 @@ pub fn extract_zip(
     progress: &dyn ProgressSink,
 ) -> Result<ExtractReport, Error> {
     let mut archive = open_zip(path)?;
-    let chosen: Vec<usize> = (0..archive.len())
-        .filter(|&index| {
-            archive
-                .by_index_raw(index)
-                .map(|file| selected(file.name()))
-                .unwrap_or(false)
-        })
-        .collect();
-    let total: u64 = chosen
-        .iter()
-        .filter_map(|&index| archive.by_index_raw(index).ok().map(|file| file.size()))
-        .sum();
+    refuse_huge_zip(&archive, path)?;
+    let mut chosen = Vec::new();
+    let mut total = 0u64;
+    for index in 0..archive.len() {
+        let file = archive
+            .by_index_raw(index)
+            .map_err(|err| annotate(err, path))?;
+        if selected(file.name()) {
+            total = total.checked_add(file.size()).ok_or_else(|| {
+                Error::Archive(format!(
+                    "ZIP member sizes overflow while extracting {}",
+                    path.display()
+                ))
+            })?;
+            chosen.push(index);
+        }
+    }
     progress.begin(&format!("extract {}", path.display()), total);
     let mut report = ExtractReport::default();
     let mut budget = Budget::for_archive(path, opts.max_bytes, opts.max_ratio);
@@ -208,11 +223,8 @@ pub fn extract_zip(
             continue;
         }
         if file.is_symlink() {
-            let mut target = String::new();
             let mut reader = ProgressReader::new(&mut file, progress);
-            reader
-                .read_to_string(&mut target)
-                .map_err(|err| Error::io(name.clone(), err))?;
+            let target = read_link_target(&mut reader, &name)?;
             budget.charge(target.len() as u64)?;
             let link = symlink_destination(&name, target.trim_end_matches('\0'), opts)?;
             match crate::fs::metadata::create_symlink(&link.target, &link.path) {
@@ -227,7 +239,7 @@ pub fn extract_zip(
             Destination::Skip => report.skipped += 1,
             Destination::Write(dest) => {
                 let mode = file.unix_mode();
-                write_atomic(&dest, opts.keep_broken, |out| {
+                write_atomic_replace(&dest, opts.keep_broken, may_replace(opts, &dest), |out| {
                     let mut reader = ProgressReader::new(&mut file, progress);
                     copy_limited(&mut reader, out, &mut budget, &name)?;
                     Ok(())
@@ -311,6 +323,17 @@ fn open_zip(path: &Path) -> Result<ZipArchive<Source>, Error> {
     ZipArchive::new(file).map_err(|err| annotate(err, path))
 }
 
+fn refuse_huge_zip(archive: &ZipArchive<Source>, path: &Path) -> Result<(), Error> {
+    if archive.len() > MAX_ZIP_ENTRIES {
+        return Err(Error::Archive(format!(
+            "ZIP {} has {} members; the listing cap is {MAX_ZIP_ENTRIES}",
+            path.display(),
+            archive.len()
+        )));
+    }
+    Ok(())
+}
+
 fn hash_capped(
     archive: &Path,
     name: &str,
@@ -349,7 +372,8 @@ fn entry_from(file: &mut zip::read::ZipFile<'_, Source>) -> Result<Entry, Error>
     };
     let link_target = if kind == EntryKind::Symlink && !file.encrypted() && file.size() <= 8192 {
         let mut text = String::new();
-        file.read_to_string(&mut text).ok();
+        file.read_to_string(&mut text)
+            .map_err(|err| Error::io(format!("read symlink {path}"), err))?;
         Some(text.trim_end_matches('\0').to_string())
     } else {
         None

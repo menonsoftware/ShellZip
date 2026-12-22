@@ -9,8 +9,8 @@ use flate2::read::GzDecoder;
 use tar::{Archive, EntryType};
 
 use super::policy::{
-    Budget, Destination, copy_limited, destination, mark_extracted, restore_entry_time,
-    symlink_destination, write_atomic,
+    Budget, BudgetReader, Destination, copy_limited, destination, mark_extracted, may_replace,
+    restore_entry_time, symlink_destination, write_atomic_replace,
 };
 use crate::detect::{Compression, prefix_is_tar};
 use crate::entry::{Entry, EntryKind};
@@ -44,27 +44,41 @@ pub fn payload_is_tar(path: &Path, compression: Compression) -> Result<bool, Err
 
 /// List a tar stream. `hash` computes CRC32 and BLAKE2sp while reading each file.
 pub fn list_tar(path: &Path, compression: Compression, hash: bool) -> Result<Vec<Entry>, Error> {
-    let mut archive = Archive::new(open_input(path, compression)?);
+    let mut archive = Archive::new(open_budgeted(
+        path,
+        compression,
+        crate::options::DEFAULT_MAX_BYTES,
+        crate::options::DEFAULT_MAX_RATIO,
+    )?);
     let mut entries = Vec::new();
+    let mut budget = Budget::for_archive(
+        path,
+        crate::options::DEFAULT_MAX_BYTES,
+        crate::options::DEFAULT_MAX_RATIO,
+    );
     for entry in archive
         .entries()
         .map_err(|err| Error::io(format!("read {}", path.display()), err))?
     {
         let mut entry = entry.map_err(|err| Error::io(format!("read {}", path.display()), err))?;
         let mut listed = tar_entry(&mut entry)?;
-        if hash && listed.kind == EntryKind::File {
-            let mut crc = CrcWriter::new();
-            let mut blake = Blake2spWriter::new();
-            {
-                let mut fan = Fanout {
-                    left: &mut crc,
-                    right: &mut blake,
-                };
-                std::io::copy(&mut entry, &mut fan)
-                    .map_err(|err| Error::io(listed.path.clone(), err))?;
+        if listed.kind == EntryKind::File {
+            budget.reserve(entry.size(), None)?;
+            if hash {
+                let mut crc = CrcWriter::new();
+                let mut blake = Blake2spWriter::new();
+                {
+                    let mut fan = Fanout {
+                        left: &mut crc,
+                        right: &mut blake,
+                    };
+                    copy_limited(&mut entry, &mut fan, &mut budget, &listed.path)?;
+                }
+                listed.crc32 = Some(crc.crc());
+                listed.blake2sp = Some(blake.finish());
+            } else {
+                copy_limited(&mut entry, &mut std::io::sink(), &mut budget, &listed.path)?;
             }
-            listed.crc32 = Some(crc.crc());
-            listed.blake2sp = Some(blake.finish());
         }
         entries.push(listed);
     }
@@ -79,7 +93,12 @@ pub fn test_tar(
     limits: &crate::options::ReadLimits,
 ) -> Result<TestReport, Error> {
     progress.begin(&format!("test {}", path.display()), 0);
-    let mut archive = Archive::new(open_input(path, compression)?);
+    let mut archive = Archive::new(open_budgeted(
+        path,
+        compression,
+        limits.max_bytes,
+        limits.max_ratio,
+    )?);
     let mut report = TestReport::default();
     let mut budget = Budget::for_archive(path, limits.max_bytes, limits.max_ratio);
     for entry in archive
@@ -122,7 +141,12 @@ pub fn extract_tar(
     progress: &dyn ProgressSink,
 ) -> Result<ExtractReport, Error> {
     progress.begin(&format!("extract {}", path.display()), 0);
-    let mut archive = Archive::new(open_input(path, compression)?);
+    let mut archive = Archive::new(open_budgeted(
+        path,
+        compression,
+        opts.max_bytes,
+        opts.max_ratio,
+    )?);
     let mut report = ExtractReport::default();
     let mut budget = Budget::for_archive(path, opts.max_bytes, opts.max_ratio);
     for entry in archive
@@ -132,7 +156,7 @@ pub fn extract_tar(
         let mut entry = entry.map_err(|err| Error::io(format!("read {}", path.display()), err))?;
         let name = entry_name(&entry)?;
         if name.is_empty() || !selected(&name) {
-            std::io::copy(&mut entry, &mut std::io::sink()).map_err(|err| Error::io(name, err))?;
+            copy_limited(&mut entry, &mut std::io::sink(), &mut budget, &name)?;
             continue;
         }
         let kind = entry.header().entry_type();
@@ -159,13 +183,14 @@ pub fn extract_tar(
                 }
             }
             EntryType::Symlink => {
-                let target = entry
+                let target = match entry
                     .link_name()
                     .map_err(|err| Error::io(format!("link {name}"), err))?
-                    .map(|p| p.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                std::io::copy(&mut entry, &mut std::io::sink())
-                    .map_err(|err| Error::io(name.clone(), err))?;
+                {
+                    Some(path) => link_target_text(&path, &name)?,
+                    None => String::new(),
+                };
+                copy_limited(&mut entry, &mut std::io::sink(), &mut budget, &name)?;
                 let link = symlink_destination(&name, &target, opts)?;
                 match crate::fs::metadata::create_symlink(&link.target, &link.path) {
                     Ok(()) => report.extracted += 1,
@@ -187,13 +212,11 @@ pub fn extract_tar(
                 }
             }
             EntryType::Link => {
-                std::io::copy(&mut entry, &mut std::io::sink())
-                    .map_err(|err| Error::io(name.clone(), err))?;
+                copy_limited(&mut entry, &mut std::io::sink(), &mut budget, &name)?;
                 report.warnings.push(format!("skipping hard link `{name}`"));
             }
             _ => {
-                std::io::copy(&mut entry, &mut std::io::sink())
-                    .map_err(|err| Error::io(name.clone(), err))?;
+                copy_limited(&mut entry, &mut std::io::sink(), &mut budget, &name)?;
                 report
                     .warnings
                     .push(format!("skipping unsupported member `{name}`"));
@@ -216,7 +239,12 @@ pub fn list_single(path: &Path, compression: Compression, hash: bool) -> Result<
                 left: &mut crc,
                 right: &mut blake,
             };
-            std::io::copy(&mut input, &mut fan).map_err(|err| Error::io(name.clone(), err))?;
+            let mut budget = Budget::for_archive(
+                path,
+                crate::options::DEFAULT_MAX_BYTES,
+                crate::options::DEFAULT_MAX_RATIO,
+            );
+            copy_limited(&mut input, &mut fan, &mut budget, &name)?;
         }
         (Some(crc.bytes), Some(crc.crc()), Some(blake.finish()))
     } else {
@@ -294,7 +322,7 @@ pub fn extract_single(
     match destination(&name, opts, opts.flat, false, None, decide)? {
         Destination::Skip => report.skipped += 1,
         Destination::Write(dest) => {
-            write_atomic(&dest, opts.keep_broken, |out| {
+            write_atomic_replace(&dest, opts.keep_broken, may_replace(opts, &dest), |out| {
                 let mut reader = ProgressReader::new(&mut input, progress);
                 copy_limited(&mut reader, out, &mut budget, &name)?;
                 Ok(())
@@ -310,7 +338,7 @@ pub fn extract_single(
 }
 
 fn extract_regular(
-    entry: &mut tar::Entry<'_, Input>,
+    entry: &mut tar::Entry<'_, BudgetReader<Input>>,
     name: &str,
     opts: &ExtractOpts,
     decide: Option<&ConflictDecider<'_>>,
@@ -326,14 +354,13 @@ fn extract_regular(
         .map(|secs| UNIX_EPOCH + std::time::Duration::from_secs(secs));
     match destination(name, opts, opts.flat, false, modified, decide)? {
         Destination::Skip => {
-            std::io::copy(entry, &mut std::io::sink())
-                .map_err(|err| Error::io(name.to_string(), err))?;
+            copy_limited(entry, &mut std::io::sink(), budget, name)?;
             report.skipped += 1;
             Ok(None)
         }
         Destination::Write(dest) => {
             let mode = entry.header().mode().ok();
-            write_atomic(&dest, opts.keep_broken, |out| {
+            write_atomic_replace(&dest, opts.keep_broken, may_replace(opts, &dest), |out| {
                 let mut reader = ProgressReader::new(entry, progress);
                 let copied = copy_limited(&mut reader, out, budget, name)?;
                 if copied != declared {
@@ -357,7 +384,7 @@ fn extract_regular(
     }
 }
 
-fn tar_entry(entry: &mut tar::Entry<'_, Input>) -> Result<Entry, Error> {
+fn tar_entry<R: Read>(entry: &mut tar::Entry<'_, R>) -> Result<Entry, Error> {
     let path = entry_name(entry)?;
     let kind = match entry.header().entry_type() {
         EntryType::Directory => EntryKind::Dir,
@@ -365,11 +392,10 @@ fn tar_entry(entry: &mut tar::Entry<'_, Input>) -> Result<Entry, Error> {
         EntryType::Regular | EntryType::Continuous => EntryKind::File,
         _ => EntryKind::Other,
     };
-    let link_target = entry
-        .link_name()
-        .ok()
-        .flatten()
-        .map(|p| p.to_string_lossy().into_owned());
+    let link_target = match entry.link_name() {
+        Ok(Some(path)) => path.to_str().map(str::to_string),
+        Ok(None) | Err(_) => None,
+    };
     Ok(Entry {
         path,
         kind,
@@ -392,13 +418,36 @@ fn tar_entry(entry: &mut tar::Entry<'_, Input>) -> Result<Entry, Error> {
     })
 }
 
-fn entry_name(entry: &tar::Entry<'_, Input>) -> Result<String, Error> {
+fn entry_name<R: Read>(entry: &tar::Entry<'_, R>) -> Result<String, Error> {
     let path = entry.path().map_err(|err| Error::io("tar path", err))?;
-    let mut text = path.to_string_lossy().replace('\\', "/");
+    let text = path
+        .to_str()
+        .ok_or_else(|| Error::Archive("tar member name is not valid UTF-8".to_string()))?;
+    let mut text = text.replace('\\', "/");
     while let Some(rest) = text.strip_prefix("./") {
         text = rest.to_string();
     }
     Ok(text.trim_end_matches('/').to_string())
+}
+
+fn link_target_text(path: &std::path::Path, name: &str) -> Result<String, Error> {
+    path.to_str()
+        .map(str::to_string)
+        .ok_or_else(|| Error::Archive(format!("symlink `{name}` target is not valid UTF-8")))
+}
+
+fn open_budgeted(
+    path: &Path,
+    compression: Compression,
+    max_bytes: u64,
+    max_ratio: u64,
+) -> Result<BudgetReader<Input>, Error> {
+    Ok(BudgetReader::for_archive(
+        open_input(path, compression)?,
+        path,
+        max_bytes,
+        max_ratio,
+    ))
 }
 
 fn open_input(path: &Path, compression: Compression) -> Result<Input, Error> {
@@ -558,7 +607,17 @@ pub fn copy_tar_index(
     idx: usize,
     sink: &mut dyn Write,
 ) -> Result<(u64, u32), Error> {
-    let mut archive = Archive::new(open_input(path, compression)?);
+    let mut archive = Archive::new(open_budgeted(
+        path,
+        compression,
+        crate::options::DEFAULT_MAX_BYTES,
+        crate::options::DEFAULT_MAX_RATIO,
+    )?);
+    let mut budget = Budget::for_archive(
+        path,
+        crate::options::DEFAULT_MAX_BYTES,
+        crate::options::DEFAULT_MAX_RATIO,
+    );
     for (index, entry) in archive
         .entries()
         .map_err(|err| Error::io(format!("read {}", path.display()), err))?
@@ -566,25 +625,15 @@ pub fn copy_tar_index(
     {
         let mut entry = entry.map_err(|err| Error::io(format!("read {}", path.display()), err))?;
         if index != idx {
-            let mut skip = Budget::for_archive(
-                path,
-                crate::options::DEFAULT_MAX_BYTES,
-                crate::options::DEFAULT_MAX_RATIO,
-            );
             copy_limited(
                 &mut entry,
                 &mut std::io::sink(),
-                &mut skip,
+                &mut budget,
                 &format!("skip {index}"),
             )?;
             continue;
         }
         let declared = entry.size();
-        let mut budget = Budget::for_archive(
-            path,
-            crate::options::DEFAULT_MAX_BYTES,
-            crate::options::DEFAULT_MAX_RATIO,
-        );
         budget.reserve(declared, None)?;
         let mut hasher = CrcWriter::new();
         {

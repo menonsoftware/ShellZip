@@ -274,8 +274,15 @@ fn dword_words(bytes: &[u8]) -> Vec<u32> {
 }
 
 #[cfg(windows)]
-#[allow(unsafe_code, unsafe_op_in_unsafe_fn)]
+#[allow(unsafe_code)]
 mod win {
+    //! Win32 setup dialog.
+    //!
+    //! # Safety
+    //!
+    //! Every `unsafe fn` in this module requires a live setup-dialog `HWND`
+    //! whose `GWLP_USERDATA` holds the `SetupState` pointer stored at
+    //! `WM_INITDIALOG`, except where a function documents a different contract.
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt;
     use std::path::{Path, PathBuf};
@@ -336,7 +343,8 @@ mod win {
             big_icon: std::ptr::null_mut(),
             banner: decode_banner(),
         };
-        let shown = show(&mut state);
+        let state_ptr = std::ptr::from_mut(&mut state);
+        let shown = unsafe { show(state_ptr) };
         finish_worker(&mut state);
         let succeeded = state.succeeded;
         let extracted = state.extracted;
@@ -357,6 +365,7 @@ mod win {
 
     impl ComInit {
         fn new() -> Self {
+            // SAFETY: COM init with a null reserved pointer is the documented call.
             let hr =
                 unsafe { windows_sys::Win32::System::Com::CoInitializeEx(std::ptr::null(), 2) };
             Self(hr >= 0)
@@ -366,6 +375,7 @@ mod win {
     impl Drop for ComInit {
         fn drop(&mut self) {
             if self.0 {
+                // SAFETY: matches a successful `CoInitializeEx` on this thread.
                 unsafe { windows_sys::Win32::System::Com::CoUninitialize() }
             }
         }
@@ -378,6 +388,7 @@ mod win {
             dwSize: u32::try_from(size_of::<INITCOMMONCONTROLSEX>()).unwrap_or(8),
             dwICC: 0x0020, // ICC_PROGRESS_CLASS
         };
+        // SAFETY: `info` is a live `INITCOMMONCONTROLSEX` for the duration of the call.
         unsafe {
             InitCommonControlsEx(&info);
         }
@@ -437,11 +448,12 @@ mod win {
         }
     }
 
-    fn show(state: &mut SetupState) -> Result<isize, Error> {
+    unsafe fn show(state: *mut SetupState) -> Result<isize, Error> {
         use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
         use windows_sys::Win32::UI::WindowsAndMessaging::{DLGTEMPLATE, DialogBoxIndirectParamW};
 
         let words = dword_words(&setup_template());
+        // SAFETY: a null module name returns the current process module.
         let instance = unsafe { GetModuleHandleW(std::ptr::null()) };
         if instance.is_null() {
             return Err(Error::io(
@@ -449,13 +461,15 @@ mod win {
                 std::io::Error::last_os_error(),
             ));
         }
+        // SAFETY: `words` is a DWORD-aligned dialog template and `state` lives
+        // for the modal dialog.
         let code = unsafe {
             DialogBoxIndirectParamW(
                 instance,
                 words.as_ptr().cast::<DLGTEMPLATE>(),
                 std::ptr::null_mut(),
                 Some(setup_proc),
-                std::ptr::from_mut(state) as isize,
+                state as isize,
             )
         };
         if code == -1 {
@@ -474,25 +488,47 @@ mod win {
         }
     }
 
+    /// # Safety
+    ///
+    /// `hwnd` must be the setup dialog, and `GWLP_USERDATA` must hold the live
+    /// `SetupState` pointer stored at `WM_INITDIALOG`. The returned reference
+    /// must not outlive the current dialog message.
     #[allow(unsafe_code)] // the dialog stores this pointer for its lifetime
-    unsafe fn state_mut(hwnd: HWND) -> Option<&'static mut SetupState> {
+    unsafe fn state_mut<'a>(hwnd: HWND) -> Option<&'a mut SetupState> {
+        // SAFETY: `hwnd` is the live setup dialog for this message.
         let ptr = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as *mut SetupState;
         if ptr.is_null() {
             None
         } else {
+            // SAFETY: `USERDATA` is the `SetupState` pointer stored at init, and
+            // the dialog is modal so the stack value is still live.
             Some(unsafe { &mut *ptr })
         }
     }
 
+    /// # Safety
+    ///
+    /// Win32 must call this as the setup dialog procedure. `lparam` on
+    /// `WM_INITDIALOG` must be the `SetupState` pointer passed to
+    /// `DialogBoxIndirectParamW`.
     pub(super) unsafe extern "system" fn setup_proc(
         hwnd: HWND,
         msg: u32,
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> isize {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
+            setup_proc_inner(hwnd, msg, wparam, lparam)
+        }))
+        .unwrap_or(0)
+    }
+
+    unsafe fn setup_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> isize {
         match msg {
             WM_INITDIALOG => {
                 if lparam != 0 {
+                    // SAFETY: `hwnd` is the dialog being initialized and `lparam`
+                    // is the `SetupState` pointer from `DialogBoxIndirectParamW`.
                     unsafe {
                         SetWindowLongPtrW(hwnd, GWLP_USERDATA, lparam);
                         if let Some(state) = state_mut(hwnd) {
@@ -503,15 +539,18 @@ mod win {
                 1
             }
             WM_DRAWITEM => {
+                // SAFETY: `WM_DRAWITEM` carries a `DRAWITEMSTRUCT` in `lparam`.
                 unsafe { paint_banner(lparam) }
                 1
             }
             WM_COMMAND => {
                 let id = u16::try_from(wparam & 0xffff).unwrap_or(0);
+                // SAFETY: `hwnd` is the live setup dialog.
                 unsafe { on_command(hwnd, id) }
                 1
             }
             WM_TIMER => {
+                // SAFETY: `hwnd` is the live setup dialog.
                 unsafe {
                     paint_progress(hwnd);
                     finish_if_ready(hwnd);
@@ -519,6 +558,7 @@ mod win {
                 1
             }
             WM_EXTRACT_DONE => {
+                // SAFETY: `hwnd` is the live setup dialog.
                 unsafe {
                     paint_progress(hwnd);
                     finish_if_ready(hwnd);
@@ -526,10 +566,12 @@ mod win {
                 1
             }
             WM_CLOSE => {
+                // SAFETY: `hwnd` is the live setup dialog.
                 unsafe { request_close(hwnd) }
                 1
             }
             WM_DESTROY => {
+                // SAFETY: `hwnd` is the dialog being destroyed.
                 unsafe {
                     let _ = windows_sys::Win32::UI::WindowsAndMessaging::KillTimer(
                         hwnd,
@@ -544,19 +586,31 @@ mod win {
 
     #[allow(unsafe_code)]
     unsafe fn prepare_window(hwnd: HWND, state: &mut SetupState) {
-        set_text(hwnd, ID_INTRO, INTRO);
-        install_icons(hwnd, state);
-        let combo = GetDlgItem(hwnd, ID_DEST);
-        add_choice(combo, &state.hint);
+        unsafe {
+            set_text(hwnd, ID_INTRO, INTRO);
+            install_icons(hwnd, state);
+        }
+        let combo = unsafe { GetDlgItem(hwnd, ID_DEST) };
+        unsafe {
+            add_choice(combo, &state.hint);
+        }
         if let Some(dir) = state.exe.parent()
             && dir != state.hint
         {
-            add_choice(combo, dir);
+            unsafe {
+                add_choice(combo, dir);
+            }
         }
-        set_window_text(combo, state.hint.as_os_str());
-        let bar = GetDlgItem(hwnd, ID_PROGRESS);
-        SendMessageW(bar, PBM_SETRANGE32, 0, 100);
-        style_progress(bar);
+        unsafe {
+            set_window_text(combo, state.hint.as_os_str());
+        }
+        let bar = unsafe { GetDlgItem(hwnd, ID_PROGRESS) };
+        unsafe {
+            SendMessageW(bar, PBM_SETRANGE32, 0, 100);
+        }
+        unsafe {
+            style_progress(bar);
+        }
     }
 
     /// Classic-theme the bar so `PBM_SETBARCOLOR` is honored, then paint it rust.
@@ -566,42 +620,48 @@ mod win {
             return;
         }
         let empty = [0u16];
-        let _ = SetWindowTheme(bar, empty.as_ptr(), empty.as_ptr());
-        SendMessageW(bar, PBM_SETBARCOLOR, 0, RUST_BAR as isize);
+        unsafe {
+            let _ = SetWindowTheme(bar, empty.as_ptr(), empty.as_ptr());
+            SendMessageW(bar, PBM_SETBARCOLOR, 0, RUST_BAR as isize);
+        }
     }
 
     #[allow(unsafe_code)]
     unsafe fn on_command(hwnd: HWND, id: u16) {
         match id {
-            1 => on_extract(hwnd),
-            2 => request_close(hwnd),
-            id if i32::from(id) == ID_BROWSE => on_browse(hwnd),
+            1 => unsafe { on_extract(hwnd) },
+            2 => unsafe { request_close(hwnd) },
+            id if i32::from(id) == ID_BROWSE => unsafe { on_browse(hwnd) },
             _ => {}
         }
     }
 
     #[allow(unsafe_code)]
     unsafe fn on_browse(hwnd: HWND) {
-        if state_mut(hwnd).is_some_and(|state| state.busy) {
+        if unsafe { state_mut(hwnd) }.is_some_and(|state| state.busy) {
             return;
         }
-        let current = read_dest(hwnd).unwrap_or_else(|_| PathBuf::new());
-        let Some(picked) = browse_folder(hwnd, &current) else {
+        let current = unsafe { read_dest(hwnd) }.unwrap_or_else(|_| PathBuf::new());
+        let Some(picked) = (unsafe { browse_folder(hwnd, &current) }) else {
             return;
         };
-        let combo = GetDlgItem(hwnd, ID_DEST);
-        set_window_text(combo, picked.as_os_str());
+        let combo = unsafe { GetDlgItem(hwnd, ID_DEST) };
+        unsafe {
+            set_window_text(combo, picked.as_os_str());
+        }
     }
 
     #[allow(unsafe_code)]
     unsafe fn on_extract(hwnd: HWND) {
-        if state_mut(hwnd).is_some_and(|state| state.busy) {
+        if unsafe { state_mut(hwnd) }.is_some_and(|state| state.busy) {
             return;
         }
-        if state_mut(hwnd).is_some_and(|state| state.encrypted && state.password.is_none()) {
+        if unsafe { state_mut(hwnd) }
+            .is_some_and(|state| state.encrypted && state.password.is_none())
+        {
             match crate::prompt::password("Enter the password to extract this archive.", true) {
                 Ok(Some(password)) if !password.expose().is_empty() => {
-                    if let Some(state) = state_mut(hwnd) {
+                    if let Some(state) = unsafe { state_mut(hwnd) } {
                         state.password = Some(password);
                     }
                 }
@@ -617,16 +677,16 @@ mod win {
                 }
             }
         }
-        if let Err(err) = start_extract(hwnd) {
+        if let Err(err) = unsafe { start_extract(hwnd) } {
             crate::prompt::report(&err, true);
         }
     }
 
     #[allow(unsafe_code)]
     unsafe fn start_extract(hwnd: HWND) -> Result<(), Error> {
-        let dest = read_dest(hwnd)?;
+        let dest = unsafe { read_dest(hwnd) }?;
         prepare_folder(&dest)?;
-        let Some(state) = state_mut(hwnd) else {
+        let Some(state) = (unsafe { state_mut(hwnd) }) else {
             return Err(Error::Usage("extract window is not ready".to_string()));
         };
         if state.busy {
@@ -646,7 +706,7 @@ mod win {
             let _ = previous.join();
         }
         let ui = hwnd as isize;
-        state.worker = Some(std::thread::spawn(move || {
+        let spawned = std::thread::Builder::new().spawn(move || {
             let mut opts = ExtractOpts::new(&dest);
             opts.password = password;
             opts.overwrite = Overwrite::Always;
@@ -656,9 +716,19 @@ mod win {
             unsafe {
                 let _ = PostMessageW(ui as HWND, WM_EXTRACT_DONE, 0, 0);
             }
-        }));
-        set_busy(hwnd, true);
-        SetTimer(hwnd, TIMER_PROGRESS, 100, None);
+        });
+        match spawned {
+            Ok(handle) => state.worker = Some(handle),
+            Err(err) => {
+                state.busy = false;
+                state.inbox = None;
+                return Err(Error::io("start extract", err));
+            }
+        }
+        unsafe {
+            set_busy(hwnd, true);
+            SetTimer(hwnd, TIMER_PROGRESS, 100, None);
+        }
         Ok(())
     }
 
@@ -676,7 +746,7 @@ mod win {
     #[allow(unsafe_code)]
     unsafe fn finish_if_ready(hwnd: HWND) {
         let result = {
-            let Some(state) = state_mut(hwnd) else {
+            let Some(state) = (unsafe { state_mut(hwnd) }) else {
                 return;
             };
             if !state.busy {
@@ -690,39 +760,49 @@ mod win {
                     state.busy = false;
                     result
                 }
-                Err(_) => return,
+                Err(std::sync::mpsc::TryRecvError::Empty) => return,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    state.busy = false;
+                    Err(Error::Archive(
+                        "extract worker stopped unexpectedly".to_string(),
+                    ))
+                }
             }
         };
-        set_busy(hwnd, false);
-        let _ = windows_sys::Win32::UI::WindowsAndMessaging::KillTimer(hwnd, TIMER_PROGRESS);
+        unsafe {
+            set_busy(hwnd, false);
+            let _ = windows_sys::Win32::UI::WindowsAndMessaging::KillTimer(hwnd, TIMER_PROGRESS);
+        }
         match result {
             Ok(report) => {
-                if let Some(state) = state_mut(hwnd) {
+                if let Some(state) = unsafe { state_mut(hwnd) } {
                     state.password = None;
                     state.extracted = report.extracted;
                     state.succeeded = true;
                 }
-                EndDialog(hwnd, 1);
+                unsafe {
+                    EndDialog(hwnd, 1);
+                }
             }
-            Err(Error::BadPassword) => retry_password(hwnd),
-            Err(Error::Interrupted) => {
+            Err(Error::BadPassword) => unsafe { retry_password(hwnd) },
+            Err(Error::Interrupted) => unsafe {
                 EndDialog(hwnd, 2);
-            }
+            },
             Err(err) => crate::prompt::report(&err, true),
         }
     }
 
     #[allow(unsafe_code)]
     unsafe fn retry_password(hwnd: HWND) {
-        if let Some(state) = state_mut(hwnd) {
+        if let Some(state) = unsafe { state_mut(hwnd) } {
             state.password = None;
         }
         match crate::prompt::password("That password was incorrect. Enter it again.", true) {
             Ok(Some(password)) if !password.expose().is_empty() => {
-                if let Some(state) = state_mut(hwnd) {
+                if let Some(state) = unsafe { state_mut(hwnd) } {
                     state.password = Some(password);
                 }
-                if let Err(err) = start_extract(hwnd) {
+                if let Err(err) = unsafe { start_extract(hwnd) } {
                     crate::prompt::report(&err, true);
                 }
             }
@@ -734,23 +814,29 @@ mod win {
 
     #[allow(unsafe_code)]
     unsafe fn request_close(hwnd: HWND) {
-        let busy = state_mut(hwnd).is_some_and(|state| {
+        let busy = unsafe { state_mut(hwnd) }.is_some_and(|state| {
             if state.busy {
                 state.progress.cancel.store(true, Ordering::Release);
             }
             state.busy
         });
         if !busy {
-            EndDialog(hwnd, 2);
+            unsafe {
+                EndDialog(hwnd, 2);
+            }
         }
     }
 
     #[allow(unsafe_code)]
     unsafe fn paint_progress(hwnd: HWND) {
-        let pos = state_mut(hwnd).map(|state| percent(state)).unwrap_or(0);
-        let bar = GetDlgItem(hwnd, ID_PROGRESS);
+        let pos = unsafe { state_mut(hwnd) }
+            .map(|state| percent(state))
+            .unwrap_or(0);
+        let bar = unsafe { GetDlgItem(hwnd, ID_PROGRESS) };
         if !bar.is_null() {
-            SendMessageW(bar, PBM_SETPOS, pos, 0);
+            unsafe {
+                SendMessageW(bar, PBM_SETPOS, pos, 0);
+            }
         }
     }
 
@@ -769,16 +855,20 @@ mod win {
     }
 
     unsafe fn enable_window(hwnd: HWND, enabled: i32) {
-        EnableWindow(hwnd, enabled);
+        unsafe {
+            EnableWindow(hwnd, enabled);
+        }
     }
 
     #[allow(unsafe_code)]
     unsafe fn set_busy(hwnd: HWND, busy: bool) {
         let enabled = i32::from(!busy);
         for id in [ID_DEST, ID_BROWSE, 1] {
-            let child = GetDlgItem(hwnd, id);
+            let child = unsafe { GetDlgItem(hwnd, id) };
             if !child.is_null() {
-                enable_window(child, enabled);
+                unsafe {
+                    enable_window(child, enabled);
+                }
             }
         }
     }
@@ -808,13 +898,15 @@ mod win {
             lParam: selection,
             iImage: 0,
         };
-        let pidl = SHBrowseForFolderW(&info);
+        let pidl = unsafe { SHBrowseForFolderW(&info) };
         if pidl.is_null() {
             return None;
         }
         let mut raw = [0u16; 260];
-        let ok = SHGetPathFromIDListW(pidl, raw.as_mut_ptr());
-        CoTaskMemFree(pidl.cast());
+        let ok = unsafe { SHGetPathFromIDListW(pidl, raw.as_mut_ptr()) };
+        unsafe {
+            CoTaskMemFree(pidl.cast());
+        }
         if ok == 0 {
             return None;
         }
@@ -842,16 +934,16 @@ mod win {
 
     #[allow(unsafe_code)]
     unsafe fn read_dest(hwnd: HWND) -> Result<PathBuf, Error> {
-        let combo = GetDlgItem(hwnd, ID_DEST);
+        let combo = unsafe { GetDlgItem(hwnd, ID_DEST) };
         if combo.is_null() {
             return Err(Error::Usage("destination field is missing".to_string()));
         }
-        window_path(combo)
+        unsafe { window_path(combo) }
     }
 
     #[allow(unsafe_code)]
     unsafe fn window_path(hwnd: HWND) -> Result<PathBuf, Error> {
-        let wide_len = GetWindowTextLengthW(hwnd);
+        let wide_len = unsafe { GetWindowTextLengthW(hwnd) };
         if wide_len <= 0 {
             return Ok(PathBuf::new());
         }
@@ -859,7 +951,7 @@ mod win {
         let mut buf = vec![0u16; wide_len.saturating_add(1)];
         let capacity =
             i32::try_from(buf.len()).map_err(|_| Error::Usage("path is too long".to_string()))?;
-        let copied = GetWindowTextW(hwnd, buf.as_mut_ptr(), capacity);
+        let copied = unsafe { GetWindowTextW(hwnd, buf.as_mut_ptr(), capacity) };
         let copied = usize::try_from(copied).unwrap_or(0).min(buf.len());
         Ok(PathBuf::from(OsString::from_wide(&buf[..copied])))
     }
@@ -917,21 +1009,26 @@ mod win {
     }
 
     #[allow(unsafe_code)]
+    /// # Safety
+    ///
+    /// `lparam` must be a live `DRAWITEMSTRUCT` from `WM_DRAWITEM`, or zero.
     unsafe fn paint_banner(lparam: LPARAM) {
-        if lparam == 0 {
+        if lparam == 0 || !(lparam as usize).is_multiple_of(std::mem::align_of::<DrawItem>()) {
             return;
         }
         let draw = unsafe { &*(lparam as *const DrawItem) };
         if draw.ctl_id != 100 {
             return;
         }
-        fill_band(
-            draw.hdc,
-            draw.rc_item,
-            draw.rc_item.top,
-            draw.rc_item.bottom,
-            rgb(14, 15, 19),
-        );
+        unsafe {
+            fill_band(
+                draw.hdc,
+                draw.rc_item,
+                draw.rc_item.top,
+                draw.rc_item.bottom,
+                rgb(14, 15, 19),
+            );
+        }
         let parent = unsafe { GetParent(draw.hwnd_item) };
         let Some(state) = (unsafe { state_mut(parent) }) else {
             return;
@@ -939,7 +1036,9 @@ mod win {
         let Some(banner) = state.banner.as_ref() else {
             return;
         };
-        blit_banner(draw, banner);
+        unsafe {
+            blit_banner(draw, banner);
+        }
     }
 
     #[allow(unsafe_code)]
@@ -1034,10 +1133,12 @@ mod win {
 
         rc.top = top;
         rc.bottom = bottom;
-        let brush = CreateSolidBrush(color);
+        let brush = unsafe { CreateSolidBrush(color) };
         if !brush.is_null() {
-            FillRect(dc, &rc, brush);
-            DeleteObject(brush);
+            unsafe {
+                FillRect(dc, &rc, brush);
+                DeleteObject(brush);
+            }
         }
     }
 
@@ -1047,10 +1148,12 @@ mod win {
 
     #[allow(unsafe_code)]
     unsafe fn install_icons(hwnd: HWND, state: &mut SetupState) {
-        state.small_icon = load_icon(16);
-        state.big_icon = load_icon(32);
-        SendMessageW(hwnd, WM_SETICON, 0, state.small_icon as isize);
-        SendMessageW(hwnd, WM_SETICON, 1, state.big_icon as isize);
+        state.small_icon = unsafe { load_icon(16) };
+        state.big_icon = unsafe { load_icon(32) };
+        unsafe {
+            SendMessageW(hwnd, WM_SETICON, 0, state.small_icon as isize);
+            SendMessageW(hwnd, WM_SETICON, 1, state.big_icon as isize);
+        }
     }
 
     #[allow(unsafe_code)]
@@ -1058,28 +1161,34 @@ mod win {
         use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
         use windows_sys::Win32::UI::WindowsAndMessaging::LoadImageW;
 
-        let instance = GetModuleHandleW(std::ptr::null());
-        LoadImageW(instance, 1_usize as _, 1, px, px, 0)
+        let instance = unsafe { GetModuleHandleW(std::ptr::null()) };
+        (unsafe { LoadImageW(instance, 1_usize as _, 1, px, px, 0) })
             as windows_sys::Win32::UI::WindowsAndMessaging::HICON
     }
 
     #[allow(unsafe_code)]
     unsafe fn destroy_icon(icon: windows_sys::Win32::UI::WindowsAndMessaging::HICON) {
         if !icon.is_null() {
-            windows_sys::Win32::UI::WindowsAndMessaging::DestroyIcon(icon);
+            unsafe {
+                windows_sys::Win32::UI::WindowsAndMessaging::DestroyIcon(icon);
+            }
         }
     }
 
     #[allow(unsafe_code)]
     unsafe fn add_choice(combo: HWND, path: &Path) {
         let wide = wide_os(path.as_os_str());
-        SendMessageW(combo, CB_ADDSTRING, 0, wide.as_ptr() as isize);
+        unsafe {
+            SendMessageW(combo, CB_ADDSTRING, 0, wide.as_ptr() as isize);
+        }
     }
 
     #[allow(unsafe_code)]
     unsafe fn set_text(hwnd: HWND, id: i32, text: &str) {
         let wide = wide_str(text);
-        windows_sys::Win32::UI::WindowsAndMessaging::SetDlgItemTextW(hwnd, id, wide.as_ptr());
+        unsafe {
+            windows_sys::Win32::UI::WindowsAndMessaging::SetDlgItemTextW(hwnd, id, wide.as_ptr());
+        }
     }
 
     #[allow(unsafe_code)]
@@ -1088,7 +1197,9 @@ mod win {
             return;
         }
         let wide = wide_os(text);
-        SetWindowTextW(hwnd, wide.as_ptr());
+        unsafe {
+            SetWindowTextW(hwnd, wide.as_ptr());
+        }
     }
 
     fn wide_str(text: &str) -> Vec<u16> {

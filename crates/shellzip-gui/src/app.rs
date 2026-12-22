@@ -1473,7 +1473,15 @@ impl ShellZipApp {
     }
 
     fn poll(&mut self) {
-        while let Ok(JobDone { outcome, elapsed }) = self.rx.try_recv() {
+        loop {
+            let JobDone { outcome, elapsed } = match self.rx.try_recv() {
+                Ok(done) => done,
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.fail_dead_worker();
+                    break;
+                }
+            };
             match outcome {
                 Outcome::Directory {
                     generation,
@@ -1670,6 +1678,29 @@ impl ShellZipApp {
             }
         }
         self.pump_shell_queue();
+    }
+
+    fn fail_dead_worker(&mut self) {
+        let busy = self.operation.is_some()
+            || self.listing
+            || self.browse_job.is_some()
+            || self.view_job.is_some()
+            || self.info_job.is_some()
+            || self.report_job.is_some()
+            || self.update_job.is_some();
+        if !busy {
+            return;
+        }
+        self.clear_operation();
+        self.listing = false;
+        self.browse_job = None;
+        self.view_job = None;
+        self.info_job = None;
+        self.report_job = None;
+        self.update_job = None;
+        self.ask = None;
+        self.status.clear();
+        self.error = Some("The background worker stopped unexpectedly.".to_string());
     }
 
     /// Pause-aware job clock when the worker started progress; otherwise wall time.

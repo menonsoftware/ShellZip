@@ -5,9 +5,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use crate::error::Error;
-use crate::fs::safe_path::{
-    ensure_dir, extend_long_path, safe_join, safe_rel, symlink_stays_inside,
-};
+use crate::fs::safe_path::{ensure_dir, safe_join, safe_rel, symlink_stays_inside};
 use crate::options::{ConflictChoice, ConflictDecider, ExtractOpts, ExtractUpdate, Overwrite};
 
 /// Stop an extract that would expand past the configured cap.
@@ -156,6 +154,70 @@ pub fn copy_limited(
         total = total.saturating_add(bytes);
     }
     Ok(total)
+}
+
+/// Longest symlink target extract will buffer in memory.
+pub(crate) const MAX_LINK_TARGET: u64 = 8192;
+
+/// Read a symlink target, rejecting payloads larger than [`MAX_LINK_TARGET`].
+pub(crate) fn read_link_target(src: &mut dyn Read, name: &str) -> Result<String, Error> {
+    let mut buf = Vec::new();
+    let mut limited = src.take(MAX_LINK_TARGET.saturating_add(1));
+    limited
+        .read_to_end(&mut buf)
+        .map_err(|err| Error::io(name.to_string(), err))?;
+    if u64::try_from(buf.len()).unwrap_or(u64::MAX) > MAX_LINK_TARGET {
+        return Err(Error::Archive(format!(
+            "symlink `{name}` target is longer than {MAX_LINK_TARGET} bytes"
+        )));
+    }
+    String::from_utf8(buf)
+        .map_err(|_| Error::Archive(format!("symlink `{name}` target is not UTF-8")))
+}
+
+/// `Read` adapter that charges every decoded byte against `budget`.
+pub(crate) struct BudgetReader<R> {
+    inner: R,
+    budget: Budget,
+}
+
+impl<R> BudgetReader<R> {
+    /// Wrap `inner` with the extract/list caps for `path`.
+    pub(crate) fn for_archive(inner: R, path: &Path, max_bytes: u64, max_ratio: u64) -> Self {
+        Self {
+            inner,
+            budget: Budget::for_archive(path, max_bytes, max_ratio),
+        }
+    }
+}
+
+impl<R: Read> Read for BudgetReader<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if buf.is_empty() {
+            return Ok(0);
+        }
+        let room = self.budget.room();
+        if room == 0 {
+            let mut probe = [0u8; 1];
+            let extra = self.inner.read(&mut probe)?;
+            if extra == 0 {
+                return Ok(0);
+            }
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::QuotaExceeded,
+                self.budget.blocked().to_string(),
+            ));
+        }
+        let max = usize::try_from(room).unwrap_or(usize::MAX).min(buf.len());
+        let n = self.inner.read(&mut buf[..max])?;
+        if n > 0 {
+            let bytes = u64::try_from(n).unwrap_or(u64::MAX);
+            self.budget.charge(bytes).map_err(|err| {
+                std::io::Error::new(std::io::ErrorKind::QuotaExceeded, err.to_string())
+            })?;
+        }
+        Ok(n)
+    }
 }
 
 /// `Write` adapter that charges `budget` and stops at the cap.
@@ -476,15 +538,31 @@ pub fn mark_extracted(archive: &Path, dest: &Path, opts: &ExtractOpts) -> Result
     Ok(())
 }
 
+/// True when extract may replace `dest` if it is present at commit time.
+pub fn may_replace(opts: &ExtractOpts, dest: &Path) -> bool {
+    match opts.overwrite {
+        Overwrite::Always => true,
+        Overwrite::Ask => exists(dest),
+        Overwrite::Never | Overwrite::Rename => false,
+    }
+}
+
 /// Write `write_body` to a sibling temp file and rename it into place.
-pub fn write_atomic(
+///
+/// When `replace` is false, an existing destination is left untouched and the
+/// write fails. That closes the window between a missing-path check and commit.
+pub fn write_atomic_replace(
     final_path: &Path,
     keep_broken: bool,
+    replace: bool,
     write_body: impl FnOnce(&mut File) -> Result<(), Error>,
 ) -> Result<(), Error> {
-    let tmp = partial_path(final_path);
-    let mut file = File::create(extend_long_path(tmp.clone()))
-        .map_err(|err| Error::io(format!("create {}", tmp.display()), err))?;
+    if let Some(parent) = final_path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        ensure_dir(parent)?;
+    }
+    let (tmp, mut file) = create_partial(final_path)?;
     let result = write_body(&mut file);
     if let Err(err) = file.flush() {
         if !keep_broken {
@@ -499,12 +577,10 @@ pub fn write_atomic(
         }
         return Err(err);
     }
-    if final_path.exists() {
-        std::fs::remove_file(final_path)
-            .map_err(|err| Error::io(format!("replace {}", final_path.display()), err))?;
-    }
-    std::fs::rename(&tmp, final_path)
-        .map_err(|err| Error::io(format!("rename {}", final_path.display()), err))?;
+    crate::fs::install_temp(&tmp, final_path, replace).map_err(|err| {
+        let _ = std::fs::remove_file(&tmp);
+        Error::io(format!("rename {}", final_path.display()), err)
+    })?;
     Ok(())
 }
 
@@ -520,7 +596,9 @@ fn strip_prefix(raw: &str, prefix: &str) -> String {
         return String::new();
     }
     let head = format!("{prefix_norm}/");
-    if raw_norm.len() >= head.len() && raw_norm[..head.len()].eq_ignore_ascii_case(&head) {
+    if let Some(prefix_bytes) = raw_norm.get(..head.len())
+        && prefix_bytes.eq_ignore_ascii_case(&head)
+    {
         return raw_norm[head.len()..].to_string();
     }
     raw_trim.to_string()
@@ -595,7 +673,30 @@ fn partial_path(path: &Path) -> PathBuf {
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|| "entry".to_string());
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
-    parent.join(format!(".{name}.{}.szip-partial", std::process::id()))
+    parent.join(format!(
+        ".{name}.{}.szip-partial",
+        crate::fs::unique_token()
+    ))
+}
+
+fn create_partial(final_path: &Path) -> Result<(PathBuf, File), Error> {
+    for _ in 0..16 {
+        let tmp = partial_path(final_path);
+        match crate::fs::create_new_file(&tmp) {
+            Ok(file) => return Ok((tmp, file)),
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(err) => {
+                return Err(Error::io(format!("create {}", tmp.display()), err));
+            }
+        }
+    }
+    Err(Error::io(
+        format!("create partial for {}", final_path.display()),
+        std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "could not allocate an exclusive partial file",
+        ),
+    ))
 }
 
 #[cfg(test)]
@@ -727,6 +828,45 @@ mod tests {
             panic!("expected a write");
         };
         assert_eq!(path, root.join("Images").join("a.txt"));
+        drop(guard);
+    }
+
+    #[test]
+    fn strip_prefix_does_not_panic_on_a_utf8_boundary() {
+        let (guard, root) = scratch();
+        let mut opts = ExtractOpts::new(&root);
+        opts.strip_prefix = "docs".to_string();
+        let dest = destination("docsé.txt", &opts, false, false, None, None).unwrap();
+        let Destination::Write(path) = dest else {
+            panic!("expected a write");
+        };
+        assert_eq!(path, root.join("docsé.txt"));
+        drop(guard);
+    }
+
+    #[test]
+    fn budget_reader_stops_after_the_byte_cap() {
+        let inner = std::io::Cursor::new(vec![0u8; 32]);
+        let mut reader =
+            BudgetReader::for_archive(inner, Path::new("missing-budget-archive"), 8, 0);
+        let mut buf = [0u8; 16];
+        let first = reader.read(&mut buf).unwrap();
+        assert_eq!(first, 8);
+        let err = reader.read(&mut buf).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::QuotaExceeded);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn create_new_file_refuses_a_planted_symlink() {
+        let (guard, root) = scratch();
+        let target = root.join("victim.txt");
+        std::fs::write(&target, b"keep").unwrap();
+        let planted = root.join("partial");
+        std::os::unix::fs::symlink(&target, &planted).unwrap();
+        let err = crate::fs::create_new_file(&planted).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read(&target).unwrap(), b"keep");
         drop(guard);
     }
 

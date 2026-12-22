@@ -21,10 +21,40 @@ use unrar::{Archive, CursorBeforeFile, CursorBeforeHeader, List, OpenArchive, Pr
 /// UnRAR's C++ library (`RAR_SMP`) is process-global and not thread-safe.
 /// `cargo test` runs integration tests in parallel; two opens at once have
 /// crashed Windows CI with `STATUS_ACCESS_VIOLATION`.
-fn unrar_lock() -> std::sync::MutexGuard<'static, ()> {
+///
+/// The same thread may re-enter (progress or overwrite callbacks). Nested
+/// calls share the outer guard instead of deadlocking on the non-reentrant mutex.
+fn unrar_lock() -> UnrarGuard {
     static LOCK: Mutex<()> = Mutex::new(());
-    LOCK.lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+    UNRAR_DEPTH.with(|depth| {
+        let current = depth.get();
+        if current > 0 {
+            depth.set(current + 1);
+            return UnrarGuard { owned: None };
+        }
+        let guard = LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        depth.set(1);
+        UnrarGuard { owned: Some(guard) }
+    })
+}
+
+thread_local! {
+    static UNRAR_DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+struct UnrarGuard {
+    owned: Option<std::sync::MutexGuard<'static, ()>>,
+}
+
+impl Drop for UnrarGuard {
+    fn drop(&mut self) {
+        // Release the mutex after the depth count drops so a nested call cannot
+        // observe depth 0 while this guard still owns the lock.
+        UNRAR_DEPTH.with(|depth| depth.set(depth.get().saturating_sub(1)));
+        drop(self.owned.take());
+    }
 }
 
 /// Decode through UnRAR's test callback instead of `RAR_EXTRACT`.
@@ -234,8 +264,7 @@ pub fn copy_rar_index(
         );
         budget.reserve(header.entry().unpacked_size, None)?;
         let size = header.entry().unpacked_size;
-        let staged =
-            std::env::temp_dir().join(format!("szip-rar-{}-{cursor}.bin", std::process::id()));
+        let staged = exclusive_temp_path("szip-rar")?;
         let extracted = take_member(header, &staged, size, password.is_some());
         let archive_result = match extracted {
             Ok(next) => next,
@@ -256,6 +285,11 @@ fn list_hashed(path: &Path, password: Option<&Password>) -> Result<Vec<Entry>, E
     let solid = archive.is_solid();
     let headers_encrypted = archive.has_encrypted_headers();
     let mut entries = Vec::new();
+    let mut budget = Budget::for_archive(
+        path,
+        crate::options::DEFAULT_MAX_BYTES,
+        crate::options::DEFAULT_MAX_RATIO,
+    );
     loop {
         let Some(header) = archive
             .read_header()
@@ -272,11 +306,8 @@ fn list_hashed(path: &Path, password: Option<&Password>) -> Result<Vec<Entry>, E
             continue;
         }
         let size = header.entry().unpacked_size;
-        let staged = std::env::temp_dir().join(format!(
-            "szip-rar-hash-{}-{}.bin",
-            std::process::id(),
-            entries.len()
-        ));
+        budget.reserve(size, None)?;
+        let staged = exclusive_temp_path("szip-rar-hash")?;
         archive = match take_member(header, &staged, size, password.is_some()) {
             Ok(next) => next,
             Err(err) => {
@@ -284,6 +315,7 @@ fn list_hashed(path: &Path, password: Option<&Password>) -> Result<Vec<Entry>, E
                 return Err(err);
             }
         };
+        budget.charge(size)?;
         if let Ok(hash) = hash_file(&staged) {
             entry.blake2sp = Some(hash);
         }
@@ -318,11 +350,8 @@ fn finish_staged(
         }
         return Ok(());
     }
-    if dest.exists() {
-        std::fs::remove_file(dest)
-            .map_err(|err| Error::io(format!("replace {}", dest.display()), err))?;
-    }
-    std::fs::rename(staged, dest)
+    let replace = super::policy::may_replace(opts, dest);
+    crate::fs::install_temp(staged, dest, replace)
         .map_err(|err| Error::io(format!("rename {}", dest.display()), err))?;
     if let Err(err) = restore_entry_time(dest, modified, opts) {
         report.warnings.push(err.to_string());
@@ -404,6 +433,16 @@ fn take_member(
     had_password: bool,
 ) -> Result<OpenArchive<Process, CursorBeforeHeader>, Error> {
     if size > DECODE_IN_MEMORY {
+        // UnRAR creates `dest`. The caller must pass a path that does not exist.
+        if dest.exists() {
+            return Err(Error::io(
+                format!("create {}", dest.display()),
+                std::io::Error::new(
+                    std::io::ErrorKind::AlreadyExists,
+                    "refusing to extract onto an existing staged path",
+                ),
+            ));
+        }
         return header
             .extract_to(dest)
             .map_err(|err| map_unrar(err, had_password));
@@ -415,9 +454,17 @@ fn take_member(
             bytes.len()
         )));
     }
-    std::fs::write(dest, bytes)
+    let mut file = crate::fs::create_new_file(dest)
+        .map_err(|err| Error::io(format!("create {}", dest.display()), err))?;
+    file.write_all(&bytes)
         .map_err(|err| Error::io(format!("write {}", dest.display()), err))?;
+    file.flush()
+        .map_err(|err| Error::io(format!("flush {}", dest.display()), err))?;
     Ok(next)
+}
+
+fn exclusive_temp_path(prefix: &str) -> Result<PathBuf, Error> {
+    Ok(std::env::temp_dir().join(format!("{prefix}-{}.bin", crate::fs::unique_token())))
 }
 
 /// First volume that exists on disk.

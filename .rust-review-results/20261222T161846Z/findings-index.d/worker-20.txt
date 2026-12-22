@@ -1,0 +1,15 @@
+/home/ajaymenon/code/ShellZip/.rust-review-results/20261222T161846Z/findings/PATHJOIN-001.md
+/home/ajaymenon/code/ShellZip/.rust-review-results/20261222T161846Z/findings/PATHJOIN-002.md
+/home/ajaymenon/code/ShellZip/.rust-review-results/20261222T161846Z/findings/TOCTOU-001.md
+/home/ajaymenon/code/ShellZip/.rust-review-results/20261222T161846Z/findings/TOCTOU-002.md
+/home/ajaymenon/code/ShellZip/.rust-review-results/20261222T161846Z/findings/TOCTOU-003.md
+/home/ajaymenon/code/ShellZip/.rust-review-results/20261222T161846Z/findings/TOCTOU-004.md
+/home/ajaymenon/code/ShellZip/.rust-review-results/20261222T161846Z/findings/TOCTOU-005.md
+/home/ajaymenon/code/ShellZip/.rust-review-results/20261222T161846Z/findings/TOCTOU-006.md
+/home/ajaymenon/code/ShellZip/.rust-review-results/20261222T161846Z/findings/TOCTOU-007.md
+/home/ajaymenon/code/ShellZip/.rust-review-results/20261222T161846Z/findings/TOCTOU-008.md
+/home/ajaymenon/code/ShellZip/.rust-review-results/20261222T161846Z/findings/TOCTOU-009.md
+/home/ajaymenon/code/ShellZip/.rust-review-results/20261222T161846Z/findings/TOCTOU-010.md
+/home/ajaymenon/code/ShellZip/.rust-review-results/20261222T161846Z/findings/TOCTOU-011.md
+/home/ajaymenon/code/ShellZip/.rust-review-results/20261222T161846Z/findings/TOCTOU-012.md
+/home/ajaymenon/code/ShellZip/.rust-review-results/20261222T161846Z/findings/TOCTOU-013.md

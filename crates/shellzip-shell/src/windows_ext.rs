@@ -24,7 +24,7 @@ use windows::Win32::System::Com::{
     IPersistFile, IPersistFile_Impl, STGM,
 };
 use windows::Win32::System::LibraryLoader::GetModuleFileNameW;
-use windows::Win32::System::Memory::{GlobalLock, GlobalUnlock};
+use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
 use windows::Win32::System::Registry::HKEY;
 use windows::Win32::System::SystemServices::DLL_PROCESS_ATTACH;
 use windows::Win32::UI::Shell::Common::ITEMIDLIST;
@@ -50,7 +50,7 @@ const CF_HDROP: u16 = 15;
 const CMF_DEFAULTONLY: u32 = 0x0000_0001;
 
 static LOCKS: AtomicU32 = AtomicU32::new(0);
-static mut MODULE: HINSTANCE = HINSTANCE(std::ptr::null_mut());
+static MODULE: OnceLock<usize> = OnceLock::new();
 
 /// Bump or drop the DLL lock count used by [`DllCanUnloadNow`].
 pub(crate) fn lock_server(lock: bool) {
@@ -63,7 +63,8 @@ pub(crate) fn lock_server(lock: bool) {
 
 /// `HINSTANCE` captured in [`DllMain`], or null before attach.
 pub(crate) fn module_instance() -> HINSTANCE {
-    unsafe { MODULE }
+    let raw = MODULE.get().copied().unwrap_or(0);
+    HINSTANCE(raw as *mut core::ffi::c_void)
 }
 
 /// `shellzip.exe` sitting next to this DLL (Store / sidecar layout).
@@ -73,6 +74,8 @@ pub(crate) fn sibling_shellzip_exe() -> Option<PathBuf> {
         return None;
     }
     let mut buf = vec![0u16; 520];
+    // SAFETY: `module` is the HINSTANCE captured at process attach, and `buf`
+    // is a live writable UTF-16 buffer.
     let len = unsafe { GetModuleFileNameW(Some(module.into()), &mut buf) } as usize;
     if len == 0 {
         return None;
@@ -98,6 +101,7 @@ impl IClassFactory_Impl for ClassFactory_Impl {
             return Err(CLASS_E_NOAGGREGATION.into());
         }
         let ext: IUnknown = Ext::new().into();
+        // SAFETY: COM supplies `riid` and `ppvobject` for `IClassFactory::CreateInstance`.
         let hr = unsafe { ext.query(riid, ppvobject) };
         if hr.is_ok() { Ok(()) } else { Err(hr.into()) }
     }
@@ -159,6 +163,7 @@ impl IContextMenu_Impl for Ext_Impl {
         if model.rows.is_empty() {
             return S_OK;
         }
+        // SAFETY: `CreatePopupMenu` has no preconditions beyond a live process.
         let submenu = match unsafe { CreatePopupMenu() } {
             Ok(menu) => menu,
             Err(_) => return E_FAIL,
@@ -177,12 +182,14 @@ impl IContextMenu_Impl for Ext_Impl {
                 }
             };
             if result.is_err() {
+                // SAFETY: `submenu` was created above and is not yet attached.
                 let _ = unsafe { DestroyMenu(submenu) };
                 return E_FAIL;
             }
             position = position.saturating_add(1);
         }
         if insert_submenu(hmenu, indexmenu, submenu, "ShellZip").is_err() {
+            // SAFETY: `submenu` was created above and was not attached.
             let _ = unsafe { DestroyMenu(submenu) };
             return E_FAIL;
         }
@@ -192,9 +199,15 @@ impl IContextMenu_Impl for Ext_Impl {
     }
 
     fn InvokeCommand(&self, pici: *const CMINVOKECOMMANDINFO) -> WinResult<()> {
+        // SAFETY: Explorer passes a live `CMINVOKECOMMANDINFO` for the duration
+        // of `InvokeCommand`. A null pointer is rejected.
         let info = unsafe { pici.as_ref() }.ok_or(E_POINTER)?;
-        let index = info.lpVerb.0 as usize;
+        let verb = info.lpVerb.0 as usize;
         // When the high word is zero, lpVerb is a command-id offset.
+        if verb > 0xffff {
+            return Err(E_INVALIDARG.into());
+        }
+        let index = verb;
         let files = self.files.lock().map(|g| g.clone()).unwrap_or_default();
         let model = menu_for_selection(&files);
         let action = action_at(&model.rows, index).ok_or(E_INVALIDARG)?;
@@ -242,6 +255,7 @@ impl IPersistFile_Impl for Ext_Impl {
     }
 
     fn Load(&self, pszfilename: &PCWSTR, _dwmode: STGM) -> WinResult<()> {
+        // SAFETY: COM requires `pszfilename` to be a NUL-terminated UTF-16 path.
         let path = unsafe { pszfilename.to_string() }.map_err(|_| E_FAIL)?;
         if let Ok(mut guard) = self.files.lock() {
             *guard = vec![PathBuf::from(path)];
@@ -278,6 +292,7 @@ impl IExtractIconW_Impl for Ext_Impl {
             .and_then(|g| g.first().cloned())
             .ok_or(E_FAIL)?;
         let icon = icon_file_for(&path).ok_or(E_FAIL)?;
+        // SAFETY: COM out-pointers are either null or writable for this call.
         unsafe {
             if !piindex.is_null() {
                 *piindex = 0;
@@ -311,16 +326,22 @@ fn icon_file_for(path: &Path) -> Option<PathBuf> {
     ico.is_file().then_some(ico)
 }
 
+fn utf8_launch_args<'a>(flag: &'a str, files: &'a [PathBuf]) -> WinResult<Vec<&'a str>> {
+    let mut args = Vec::new();
+    if !flag.is_empty() {
+        args.push(flag);
+    }
+    for file in files {
+        let text = file.to_str().ok_or(E_FAIL)?;
+        args.push(text);
+    }
+    Ok(args)
+}
+
 fn launch_shellzip(action: MenuAction, files: &[PathBuf]) -> WinResult<()> {
     let exe = shellzip_exe().ok_or(E_FAIL)?;
     let flag = action_flag(action);
-    let arg_refs: Vec<&str> = if flag.is_empty() {
-        files.iter().map(|p| p.to_str().unwrap_or("")).collect()
-    } else {
-        std::iter::once(flag)
-            .chain(files.iter().map(|p| p.to_str().unwrap_or("")))
-            .collect()
-    };
+    let arg_refs = utf8_launch_args(flag, files)?;
     // Packaged installs refuse CreateProcess on the WindowsApps path
     // (Access Denied). Activate by AUMID instead.
     if let Some(aumid) = launch_aumid_for(&exe) {
@@ -349,6 +370,8 @@ pub(crate) fn activate_packaged_shellzip(aumid: &str, args: &[&str]) -> WinResul
     let arguments = quote_args(args);
     let aumid_wide = wide_null(aumid);
     let args_wide = wide_null(&arguments);
+    // SAFETY: COM activation uses NUL-terminated UTF-16 buffers that stay live
+    // for the duration of the call.
     unsafe {
         let activator: IApplicationActivationManager =
             CoCreateInstance(&ApplicationActivationManager, None, CLSCTX_ALL)?;
@@ -399,18 +422,23 @@ fn create_brand_menu_bitmap() -> Option<HBITMAP> {
         .encode_wide()
         .chain(std::iter::once(0))
         .collect();
+    // SAFETY: `GetSystemMetrics` has no pointer arguments.
     let size = unsafe { GetSystemMetrics(SM_CXSMICON) }.max(16);
     let mut icon = HICON::default();
+    // SAFETY: `wide` is a NUL-terminated path and `icon` is a live out slot.
     let count = unsafe { ExtractIconExW(PCWSTR(wide.as_ptr()), 0, None, Some(&mut icon), 1) };
     if count == 0 || icon.0.is_null() {
         return None;
     }
     let bitmap = icon_to_pargb_bitmap(icon, size);
+    // SAFETY: `icon` was returned by `ExtractIconExW` and is no longer used.
     let _ = unsafe { DestroyIcon(icon) };
     bitmap
 }
 
 fn icon_to_pargb_bitmap(icon: HICON, size: i32) -> Option<HBITMAP> {
+    // SAFETY: GDI handles stay live until the matching delete/select calls, and
+    // `bits` is the DIB pixel buffer returned by `CreateDIBSection`.
     unsafe {
         let hdc = CreateCompatibleDC(None);
         if hdc.0.is_null() {
@@ -444,6 +472,10 @@ fn icon_to_pargb_bitmap(icon: HICON, size: i32) -> Option<HBITMAP> {
             }
         };
         let previous = SelectObject(hdc, HGDIOBJ(bitmap.0));
+        let pixel_bytes = (size as usize)
+            .saturating_mul(size as usize)
+            .saturating_mul(4);
+        std::ptr::write_bytes(bits as *mut u8, 0, pixel_bytes);
         let drawn = DrawIconEx(hdc, 0, 0, icon, size, size, 0, None, DI_NORMAL);
         SelectObject(hdc, previous);
         let _ = DeleteDC(hdc);
@@ -502,6 +534,7 @@ fn insert_string(hmenu: HMENU, position: u32, id: u32, text: &str) -> WinResult<
         cch: u32::try_from(text.encode_utf16().count()).unwrap_or(0),
         ..Default::default()
     };
+    // SAFETY: `hmenu` is a live menu and `info`/`wide` stay valid for the call.
     let result = unsafe { InsertMenuItemW(hmenu, position, true, &info) };
     drop(wide);
     result?;
@@ -515,6 +548,7 @@ fn insert_separator(hmenu: HMENU, position: u32) -> WinResult<()> {
         fType: MFT_SEPARATOR,
         ..Default::default()
     };
+    // SAFETY: `hmenu` is a live menu and `info` stays valid for the call.
     unsafe { InsertMenuItemW(hmenu, position, true, &info) }?;
     Ok(())
 }
@@ -537,6 +571,7 @@ fn insert_submenu(hmenu: HMENU, position: u32, submenu: HMENU, text: &str) -> Wi
         hbmpItem: bitmap.unwrap_or_default(),
         ..Default::default()
     };
+    // SAFETY: `hmenu` is a live menu and `info`/`wide` stay valid for the call.
     let result = unsafe { InsertMenuItemW(hmenu, position, true, &info) };
     drop(wide);
     result?;
@@ -549,6 +584,7 @@ fn write_wide(dest: *mut u16, cch: u32, text: &str) -> WinResult<()> {
     }
     let wide = wide_null(text);
     let copy = wide.len().min(cch as usize);
+    // SAFETY: `dest` is non-null and COM guarantees it is writable for `cch` UTF-16 units.
     unsafe {
         std::ptr::copy_nonoverlapping(wide.as_ptr(), dest, copy);
         if copy > 0 {
@@ -564,6 +600,7 @@ fn write_ansi(dest: *mut u8, cch: u32, text: &str) -> WinResult<()> {
     }
     let bytes = text.as_bytes();
     let copy = bytes.len().min(cch as usize - 1);
+    // SAFETY: `dest` is non-null and COM guarantees it is writable for `cch` bytes.
     unsafe {
         std::ptr::copy_nonoverlapping(bytes.as_ptr(), dest, copy);
         *dest.add(copy) = 0;
@@ -585,32 +622,115 @@ fn read_drop_files(data: &IDataObject) -> WinResult<Vec<PathBuf>> {
         lindex: -1,
         tymed: TYMED_HGLOBAL.0 as u32,
     };
+    // SAFETY: `data` is the COM data object supplied to `Initialize`.
     let medium = unsafe { data.GetData(&fmt)? };
+    // SAFETY: `tymed` selects the active `STGMEDIUM` union arm. Reading
+    // `hGlobal` is valid only for `TYMED_HGLOBAL`.
+    if medium.tymed != TYMED_HGLOBAL.0 as u32 {
+        return Err(E_FAIL.into());
+    }
+    // SAFETY: `tymed` was checked to be `TYMED_HGLOBAL`, so `hGlobal` is the active arm.
     let hglobal = unsafe { medium.u.hGlobal };
+    if hglobal.0.is_null() {
+        return Err(E_FAIL.into());
+    }
+    // SAFETY: `hglobal` is a live HGLOBAL from the checked medium.
+    let size = unsafe { GlobalSize(hglobal) };
+    if size < std::mem::size_of::<DROPFILES>() {
+        return Err(E_FAIL.into());
+    }
+    // SAFETY: `hglobal` is locked only for the duration of the parse.
     let ptr = unsafe { GlobalLock(hglobal) };
     if ptr.is_null() {
         return Err(E_FAIL.into());
     }
-    let drop = ptr as *const DROPFILES;
-    let offset = unsafe { (*drop).pFiles } as usize;
-    let mut paths = Vec::new();
-    let mut cursor = unsafe { (ptr as *const u8).add(offset) as *const u16 };
-    loop {
-        let mut len = 0usize;
-        while unsafe { *cursor.add(len) } != 0 {
-            len += 1;
-        }
-        if len == 0 {
-            break;
-        }
-        let slice = unsafe { std::slice::from_raw_parts(cursor, len) };
-        paths.push(PathBuf::from(OsString::from_wide(slice)));
-        cursor = unsafe { cursor.add(len + 1) };
-    }
+    let parsed = parse_hdrop(ptr, size);
+    // SAFETY: this matches the `GlobalLock` above.
     unsafe {
         let _ = GlobalUnlock(hglobal);
     }
-    Ok(paths)
+    parsed
+}
+
+/// Parse a locked `CF_HDROP` block whose allocation is `size` bytes.
+fn parse_hdrop(ptr: *mut core::ffi::c_void, size: usize) -> WinResult<Vec<PathBuf>> {
+    const MAX_DROP_PATH: usize = 32_767;
+    if !(ptr as usize).is_multiple_of(std::mem::align_of::<DROPFILES>()) {
+        return Err(E_FAIL.into());
+    }
+    // SAFETY: `ptr` is a live `GlobalLock` mapping of at least `size_of::<DROPFILES>()`
+    // bytes, checked by the caller, and is aligned for `DROPFILES`.
+    let header = unsafe { &*(ptr as *const DROPFILES) };
+    let offset = header.pFiles as usize;
+    if offset < std::mem::size_of::<DROPFILES>() || offset >= size {
+        return Err(E_FAIL.into());
+    }
+    // SAFETY: `offset` is inside the locked allocation of `size` bytes.
+    let bytes = unsafe { std::slice::from_raw_parts(ptr as *const u8, size) };
+    let payload = &bytes[offset..];
+    if header.fWide.as_bool() {
+        parse_hdrop_wide(ptr as usize + offset, payload, MAX_DROP_PATH)
+    } else {
+        parse_hdrop_ansi(payload, MAX_DROP_PATH)
+    }
+}
+
+fn parse_hdrop_wide(addr: usize, payload: &[u8], max_path: usize) -> WinResult<Vec<PathBuf>> {
+    if !payload.len().is_multiple_of(2) || !addr.is_multiple_of(2) {
+        return Err(E_FAIL.into());
+    }
+    // SAFETY: `payload` is even-sized and `addr` is 2-aligned, so the UTF-16
+    // view covers exactly the locked bytes after `pFiles`.
+    let units =
+        unsafe { std::slice::from_raw_parts(payload.as_ptr() as *const u16, payload.len() / 2) };
+    let mut paths = Vec::new();
+    let mut index = 0usize;
+    loop {
+        if index >= units.len() {
+            return Err(E_FAIL.into());
+        }
+        let start = index;
+        while index < units.len() && units[index] != 0 {
+            index += 1;
+            if index - start > max_path {
+                return Err(E_FAIL.into());
+            }
+        }
+        if index >= units.len() {
+            return Err(E_FAIL.into());
+        }
+        if index == start {
+            return Ok(paths);
+        }
+        paths.push(PathBuf::from(OsString::from_wide(&units[start..index])));
+        index += 1;
+    }
+}
+
+fn parse_hdrop_ansi(payload: &[u8], max_path: usize) -> WinResult<Vec<PathBuf>> {
+    let mut paths = Vec::new();
+    let mut index = 0usize;
+    loop {
+        if index >= payload.len() {
+            return Err(E_FAIL.into());
+        }
+        let start = index;
+        while index < payload.len() && payload[index] != 0 {
+            index += 1;
+            if index - start > max_path {
+                return Err(E_FAIL.into());
+            }
+        }
+        if index >= payload.len() {
+            return Err(E_FAIL.into());
+        }
+        if index == start {
+            return Ok(paths);
+        }
+        let text = String::from_utf8_lossy(&payload[start..index]);
+        paths.push(PathBuf::from(text.as_ref()));
+        index += 1;
+    }
 }
 
 /// DLL entry point.
@@ -621,9 +741,7 @@ pub extern "system" fn DllMain(
     _reserved: *mut core::ffi::c_void,
 ) -> BOOL {
     if reason == DLL_PROCESS_ATTACH {
-        unsafe {
-            MODULE = module;
-        }
+        let _ = MODULE.set(module.0 as usize);
     }
     BOOL(1)
 }
@@ -642,6 +760,7 @@ extern "system" fn DllGetClassObject(
     if rclsid.is_null() {
         return CLASS_E_CLASSNOTAVAILABLE;
     }
+    // SAFETY: COM requires `rclsid` to point at a live CLSID for this call.
     let clsid = unsafe { *rclsid };
     let factory: IClassFactory = if clsid == CLSID_SHELLZIP {
         ClassFactory.into()
@@ -650,6 +769,7 @@ extern "system" fn DllGetClassObject(
     } else {
         return CLASS_E_CLASSNOTAVAILABLE;
     };
+    // SAFETY: COM requires `riid` and `ppv` to be valid out-pointers.
     unsafe { factory.query(riid, ppv) }
 }
 

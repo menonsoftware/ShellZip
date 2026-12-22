@@ -272,6 +272,7 @@ fn technical_listing_layout() {
         filters => vec![
             (r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", "[time]"),
             (r"[dl-][0-7]{4}", "[attrs]"),
+            (r"  (DOS|Unix)  ", "  [host]  "),
         ]
     }, {
         insta::assert_snapshot!(body);

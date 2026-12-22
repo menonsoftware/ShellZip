@@ -151,11 +151,18 @@ fn push_one(
     }
 
     let link_target = if kind == EntryKind::Symlink {
+        let target = std::fs::read_link(path)
+            .map_err(|err| Error::io(format!("read link {}", path.display()), err))?;
         Some(
-            std::fs::read_link(path)
-                .map_err(|err| Error::io(format!("read link {}", path.display()), err))?
-                .to_string_lossy()
-                .into_owned(),
+            target
+                .to_str()
+                .ok_or_else(|| {
+                    Error::Archive(format!(
+                        "symlink {} target is not valid UTF-8",
+                        path.display()
+                    ))
+                })?
+                .to_string(),
         )
     } else {
         None

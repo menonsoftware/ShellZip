@@ -25,6 +25,7 @@ fn packaged_identity() -> Option<String> {
     // Probe for the required buffer length.
     let probe = {
         #[allow(unsafe_code)] // Win32 package identity size query
+        // SAFETY: a null buffer with a live length out-param is the documented probe.
         unsafe {
             GetCurrentPackageFullName(&mut length, None)
         }
@@ -38,6 +39,7 @@ fn packaged_identity() -> Option<String> {
     let mut buffer = vec![0u16; length as usize];
     let status = {
         #[allow(unsafe_code)] // Win32 package identity fill
+        // SAFETY: `buffer` has `length` UTF-16 units, matching the probe result.
         unsafe {
             GetCurrentPackageFullName(&mut length, Some(PWSTR(buffer.as_mut_ptr())))
         }

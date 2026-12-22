@@ -161,6 +161,8 @@ fn message_box(text: &str, style: u32) -> i32 {
 
     let body = wide(OsStr::new(text));
     let caption = wide(OsStr::new("ShellZip"));
+    // SAFETY: `body` and `caption` are NUL-terminated UTF-16 buffers that live
+    // for the duration of the call.
     unsafe {
         windows_sys::Win32::UI::WindowsAndMessaging::MessageBoxW(
             std::ptr::null_mut(),
@@ -181,6 +183,7 @@ fn wide(text: &std::ffi::OsStr) -> Vec<u16> {
 #[cfg(windows)]
 #[allow(unsafe_code)]
 fn attach_parent() {
+    // SAFETY: `ATTACH_PARENT_PROCESS` (`u32::MAX`) is the documented argument.
     unsafe {
         let _ = windows_sys::Win32::System::Console::AttachConsole(u32::MAX);
     }
@@ -193,7 +196,8 @@ fn password_gui(text: &str) -> Result<Option<Password>, Error> {
         units: [0; PASSWORD_UNITS],
         len: 0,
     };
-    let code = show_password_dialog(&words, &mut slot)?;
+    let slot_ptr = std::ptr::from_mut(&mut slot);
+    let code = show_password_dialog(&words, slot_ptr)?;
     match code {
         1 => seal_slot(&mut slot).map(Some),
         2 => Ok(None),
@@ -428,10 +432,11 @@ impl Drop for PasswordSlot {
 
 #[cfg(windows)]
 #[allow(unsafe_code)] // DialogBoxIndirectParamW has no safe wrapper
-fn show_password_dialog(template: &[u32], slot: &mut PasswordSlot) -> Result<isize, Error> {
+fn show_password_dialog(template: &[u32], slot: *mut PasswordSlot) -> Result<isize, Error> {
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{DLGTEMPLATE, DialogBoxIndirectParamW};
 
+    // SAFETY: a null module name returns the current process module.
     let instance = unsafe { GetModuleHandleW(std::ptr::null()) };
     if instance.is_null() {
         return Err(Error::io(
@@ -439,13 +444,15 @@ fn show_password_dialog(template: &[u32], slot: &mut PasswordSlot) -> Result<isi
             io::Error::last_os_error(),
         ));
     }
+    // SAFETY: `template` is a DWORD-aligned dialog template and `slot` lives
+    // for the modal dialog.
     let code = unsafe {
         DialogBoxIndirectParamW(
             instance,
             template.as_ptr().cast::<DLGTEMPLATE>(),
             std::ptr::null_mut(),
             Some(password_dialog_proc),
-            std::ptr::from_mut(slot) as isize,
+            slot as isize,
         )
     };
     if code == -1 {
@@ -459,7 +466,25 @@ fn show_password_dialog(template: &[u32], slot: &mut PasswordSlot) -> Result<isi
 
 #[cfg(windows)]
 #[allow(unsafe_code)] // dialog procedure is FFI
+/// # Safety
+///
+/// Win32 must call this as the password dialog procedure. `lparam` on
+/// `WM_INITDIALOG` must be the `PasswordSlot` pointer passed to
+/// `DialogBoxIndirectParamW`.
 unsafe extern "system" fn password_dialog_proc(
+    hwnd: windows_sys::Win32::Foundation::HWND,
+    msg: u32,
+    wparam: windows_sys::Win32::Foundation::WPARAM,
+    lparam: windows_sys::Win32::Foundation::LPARAM,
+) -> isize {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        password_dialog_proc_inner(hwnd, msg, wparam, lparam)
+    }))
+    .unwrap_or(0)
+}
+
+#[cfg(windows)]
+fn password_dialog_proc_inner(
     hwnd: windows_sys::Win32::Foundation::HWND,
     msg: u32,
     wparam: windows_sys::Win32::Foundation::WPARAM,
@@ -502,6 +527,10 @@ unsafe extern "system" fn password_dialog_proc(
 
 #[cfg(windows)]
 #[allow(unsafe_code)] // reads the password edit through the dialog procedure
+/// # Safety
+///
+/// `hwnd` must be the password dialog, and `GWLP_USERDATA` must hold the live
+/// `PasswordSlot` pointer stored at `WM_INITDIALOG`.
 unsafe fn accept_password(hwnd: windows_sys::Win32::Foundation::HWND) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         EndDialog, GWLP_USERDATA, GetDlgItemTextW, GetWindowLongPtrW, SetDlgItemTextW,

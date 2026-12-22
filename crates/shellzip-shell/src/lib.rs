@@ -2,11 +2,11 @@
 //!
 //! The DLL only builds the menu and starts `shellzip`. It never extracts.
 
-#![cfg_attr(windows, allow(unsafe_code))] // COM shell extension FFI
-
 #[cfg(windows)]
+#[allow(unsafe_code)] // COM shell-extension FFI
 mod explorer_command;
 #[cfg(windows)]
+#[allow(unsafe_code)] // COM shell-extension FFI
 mod windows_ext;
 
 #[cfg(windows)]

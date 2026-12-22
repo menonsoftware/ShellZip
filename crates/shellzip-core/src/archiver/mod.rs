@@ -142,18 +142,29 @@ pub(crate) fn prepare_temp(
     {
         crate::fs::safe_path::ensure_dir(parent)?;
     }
-    let tmp = temp_beside(path);
-    let file = std::fs::File::create(&tmp)
-        .map_err(|err| Error::io(format!("create {}", tmp.display()), err))?;
-    Ok((tmp, std::io::BufWriter::with_capacity(1024 * 1024, file)))
+    for _ in 0..16 {
+        let tmp = temp_beside(path);
+        match crate::fs::create_new_file(&tmp) {
+            Ok(file) => {
+                return Ok((tmp, std::io::BufWriter::with_capacity(1024 * 1024, file)));
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(err) => {
+                return Err(Error::io(format!("create {}", tmp.display()), err));
+            }
+        }
+    }
+    Err(Error::io(
+        format!("create temp beside {}", path.display()),
+        std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "could not allocate an exclusive archive temp file",
+        ),
+    ))
 }
 
 pub(crate) fn commit_output(tmp: &Path, final_path: &Path) -> Result<u64, Error> {
-    if final_path.exists() {
-        std::fs::remove_file(final_path)
-            .map_err(|err| Error::io(format!("replace {}", final_path.display()), err))?;
-    }
-    std::fs::rename(tmp, final_path)
+    crate::fs::install_temp(tmp, final_path, true)
         .map_err(|err| Error::io(format!("rename {}", final_path.display()), err))?;
     let meta = std::fs::metadata(final_path)
         .map_err(|err| Error::io(format!("stat {}", final_path.display()), err))?;
@@ -169,7 +180,11 @@ fn temp_beside(path: &Path) -> PathBuf {
         .file_name()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|| "archive".to_string());
-    path.with_file_name(format!(".{name}.{}.{id}.szip-tmp", std::process::id()))
+    path.with_file_name(format!(
+        ".{name}.{}.{id}.{}.szip-tmp",
+        std::process::id(),
+        crate::fs::unique_token()
+    ))
 }
 
 pub(crate) fn copy_in(

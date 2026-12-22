@@ -336,16 +336,9 @@ impl Drop for Spooled {
 }
 
 fn spool(src: &mut dyn Read) -> Result<Spooled, Error> {
-    let path = std::env::temp_dir().join(format!(
-        "szip-7z-{}-{}.bin",
-        std::process::id(),
-        SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|elapsed| elapsed.as_nanos())
-            .unwrap_or(0)
-    ));
-    let mut file =
-        File::create(&path).map_err(|err| Error::io(format!("create {}", path.display()), err))?;
+    let path = std::env::temp_dir().join(format!("szip-7z-{}.bin", crate::fs::unique_token()));
+    let mut file = crate::fs::create_new_file(&path)
+        .map_err(|err| Error::io(format!("create {}", path.display()), err))?;
     let mut buf = Vec::new();
     let len = match crate::fs::copy_chunked(src, &mut file, &mut buf) {
         Ok(len) => len,

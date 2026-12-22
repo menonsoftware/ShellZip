@@ -682,7 +682,7 @@ pub fn suggested_destination(archive: &Path) -> PathBuf {
     let stem = archive
         .file_stem()
         .map(|stem| stem.to_string_lossy().into_owned())
-        .filter(|stem| !stem.is_empty())
+        .filter(|stem| !stem.is_empty() && stem != "." && stem != "..")
         .unwrap_or_else(|| "extracted".to_string());
     match archive.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent.join(stem),
@@ -742,6 +742,12 @@ mod tests {
             dest,
             PathBuf::from(r"C:\Users\Administrator\Downloads\Programs\App")
         );
+    }
+
+    #[test]
+    fn destination_rejects_dot_dot_archive_stems() {
+        let dest = suggested_destination(Path::new("/tmp/...zip"));
+        assert_eq!(dest, PathBuf::from("/tmp/extracted"));
     }
 
     #[test]

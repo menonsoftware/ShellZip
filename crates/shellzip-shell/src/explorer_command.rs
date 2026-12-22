@@ -60,6 +60,7 @@ impl IClassFactory_Impl for ExplorerCommandFactory_Impl {
             return Err(windows::Win32::Foundation::CLASS_E_NOAGGREGATION.into());
         }
         let root: IUnknown = RootCommand.into();
+        // SAFETY: COM supplies `riid` and `ppvobject` for `CreateInstance`.
         let hr = unsafe { root.query(riid, ppvobject) };
         if hr.is_ok() { Ok(()) } else { Err(hr.into()) }
     }
@@ -280,35 +281,54 @@ impl IEnumExplorerCommand_Impl for CommandEnum_Impl {
         if celt == 0 || puicommand.is_null() {
             return E_INVALIDARG;
         }
-        let index = self.index.load(Ordering::SeqCst);
-        if index >= self.commands.len() {
-            if !pceltfetched.is_null() {
-                unsafe {
-                    *pceltfetched = 0;
+        let index = loop {
+            let index = self.index.load(Ordering::SeqCst);
+            if index >= self.commands.len() {
+                if !pceltfetched.is_null() {
+                    // SAFETY: COM out-pointer is writable when non-null.
+                    unsafe {
+                        *pceltfetched = 0;
+                    }
                 }
+                return S_FALSE;
             }
-            return S_FALSE;
-        }
+            if self
+                .index
+                .compare_exchange(index, index + 1, Ordering::SeqCst, Ordering::SeqCst)
+                .is_ok()
+            {
+                break index;
+            }
+        };
         let child: IExplorerCommand = ChildCommand::new(self.commands[index].action).into();
+        // SAFETY: `puicommand` is a non-null COM `[out]` slot; `pceltfetched` is
+        // either null or writable.
         unsafe {
-            *puicommand = Some(child);
+            // COM `[out]` slots are uninitialized. Write without dropping the
+            // previous bit pattern.
+            puicommand.write(Some(child));
             if !pceltfetched.is_null() {
                 *pceltfetched = 1;
             }
         }
-        self.index.store(index + 1, Ordering::SeqCst);
         S_OK
     }
 
     fn Skip(&self, celt: u32) -> WinResult<()> {
         let add = usize::try_from(celt).unwrap_or(usize::MAX);
-        let index = self.index.load(Ordering::SeqCst);
-        let next = index.saturating_add(add).min(self.commands.len());
-        self.index.store(next, Ordering::SeqCst);
-        if next == index && celt > 0 && index >= self.commands.len() {
-            Err(S_FALSE.into())
-        } else {
-            Ok(())
+        loop {
+            let index = self.index.load(Ordering::SeqCst);
+            let next = index.saturating_add(add).min(self.commands.len());
+            if self
+                .index
+                .compare_exchange(index, next, Ordering::SeqCst, Ordering::SeqCst)
+                .is_ok()
+            {
+                if next == index && celt > 0 && index >= self.commands.len() {
+                    return Err(S_FALSE.into());
+                }
+                return Ok(());
+            }
         }
     }
 
@@ -330,9 +350,11 @@ fn paths_from_items(items: windows::core::Ref<'_, IShellItemArray>) -> WinResult
     let Some(array) = items.as_ref() else {
         return Ok(Vec::new());
     };
+    // SAFETY: `array` is the live `IShellItemArray` supplied by Explorer.
     let count = unsafe { array.GetCount().unwrap_or(0) };
     let mut paths = Vec::with_capacity(count as usize);
     for index in 0..count {
+        // SAFETY: `index` is in `0..count` from `GetCount`.
         let Ok(item) = (unsafe { array.GetItemAt(index) }) else {
             continue;
         };
@@ -356,8 +378,11 @@ fn display_path_with(
     item: &windows::Win32::UI::Shell::IShellItem,
     sigdn: SIGDN,
 ) -> Option<PathBuf> {
+    // SAFETY: `item` is a live shell item; the returned string is COM-allocated.
     let name = unsafe { item.GetDisplayName(sigdn).ok()? };
+    // SAFETY: `name` is a NUL-terminated UTF-16 string from `GetDisplayName`.
     let text = unsafe { name.to_string().ok() };
+    // SAFETY: `name` was allocated by COM and is freed exactly once.
     unsafe {
         CoTaskMemFree(Some(name.0 as *const _));
     }
@@ -366,20 +391,27 @@ fn display_path_with(
 
 fn alloc_title(title: &str) -> WinResult<windows::core::PWSTR> {
     let wide: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
+    // SAFETY: `wide` is a NUL-terminated UTF-16 buffer that lives for the call.
     unsafe { SHStrDupW(PCWSTR(wide.as_ptr())) }
+}
+
+fn utf8_launch_args<'a>(flag: &'a str, files: &'a [PathBuf]) -> WinResult<Vec<&'a str>> {
+    let mut args = Vec::new();
+    if !flag.is_empty() {
+        args.push(flag);
+    }
+    for file in files {
+        let text = file.to_str().ok_or(windows::Win32::Foundation::E_FAIL)?;
+        args.push(text);
+    }
+    Ok(args)
 }
 
 fn launch_package_shellzip(action: MenuAction, files: &[PathBuf]) -> WinResult<()> {
     let _ = module_instance();
     let exe = sibling_shellzip_exe().ok_or(E_FAIL)?;
     let flag = action_flag(action);
-    let arg_refs: Vec<&str> = if flag.is_empty() {
-        files.iter().map(|p| p.to_str().unwrap_or("")).collect()
-    } else {
-        std::iter::once(flag)
-            .chain(files.iter().map(|p| p.to_str().unwrap_or("")))
-            .collect()
-    };
+    let arg_refs = utf8_launch_args(flag, files)?;
     let cmdline = quote_command_line(&exe.to_string_lossy(), &arg_refs);
     if cmdline.encode_utf16().count() > MAX_CMDLINE_UNITS {
         return Err(E_FAIL.into());

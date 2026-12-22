@@ -15,19 +15,30 @@ pub fn folder_stem(path: &Path) -> String {
         if lower.ends_with(suffix) {
             let cut = name.len().saturating_sub(suffix.len());
             let stem = &name[..cut];
-            if stem.is_empty() {
-                return "archive".to_string();
-            }
-            return stem.to_string();
+            return safe_folder_leaf(stem);
         }
     }
     // `name` is a single path component (may contain `\` on Unix).
-    Path::new(name)
+    let stem = Path::new(name)
         .file_stem()
         .and_then(|s| s.to_str())
-        .filter(|s| !s.is_empty())
-        .unwrap_or("archive")
-        .to_string()
+        .unwrap_or("");
+    safe_folder_leaf(stem)
+}
+
+/// A destination folder name must be one normal path component.
+fn safe_folder_leaf(stem: &str) -> String {
+    if stem.is_empty() || stem == "." || stem == ".." {
+        return "archive".to_string();
+    }
+    if stem.contains('/') || stem.contains('\0') {
+        return "archive".to_string();
+    }
+    #[cfg(windows)]
+    if stem.contains('\\') || stem.contains(':') {
+        return "archive".to_string();
+    }
+    stem.to_string()
 }
 
 /// Basename of `path`, respecting host separators.
@@ -72,6 +83,9 @@ mod tests {
         assert_eq!(folder_stem(&PathBuf::from(r"C:\a\photos.tgz")), "photos");
         assert_eq!(folder_stem(&PathBuf::from("data.TAR.ZST")), "data");
         assert_eq!(folder_stem(&PathBuf::from(".zip")), "archive");
+        assert_eq!(folder_stem(&PathBuf::from("...zip")), "archive");
+        assert_eq!(folder_stem(&PathBuf::from("...tar.gz")), "archive");
+        assert_eq!(folder_stem(&PathBuf::from("..zip")), "archive");
     }
 
     #[cfg(unix)]

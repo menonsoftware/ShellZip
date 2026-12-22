@@ -37,9 +37,11 @@ image = { version = "0.25.10", default-features = false, features = ["png"] }
 lto = true
 codegen-units = 1
 strip = true
+overflow-checks = true
 
 # Size-sensitive binaries. `cargo build -p shellzip-sfx --profile minisize`
 [profile.minisize]
 inherits = "release"
 opt-level = "z"
 panic = "abort"
+overflow-checks = true
