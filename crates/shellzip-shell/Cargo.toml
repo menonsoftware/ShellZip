@@ -12,10 +12,8 @@ crate-type = ["cdylib", "rlib"]
 name = "shellzip_shell"
 path = "src/lib.rs"
 
-[dependencies]
-shellzip-integrate = { path = "../shellzip-integrate" }
-
 [target.'cfg(windows)'.dependencies]
+shellzip-integrate = { path = "../shellzip-integrate" }
 windows = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",

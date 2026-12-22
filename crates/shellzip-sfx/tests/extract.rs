@@ -368,17 +368,8 @@ fn desktop_dialog_asks_for_an_encrypted_archive() {
 }
 
 fn stub_bin() -> std::path::PathBuf {
-    if let Ok(path) = std::env::var("CARGO_BIN_EXE_shellzip_sfx") {
-        return std::path::PathBuf::from(path);
-    }
-    let exe = std::env::current_exe().expect("test executable");
-    let name = if cfg!(windows) {
-        "shellzip-sfx.exe"
-    } else {
-        "shellzip-sfx"
-    };
-    exe.parent()
-        .and_then(|deps| deps.parent())
-        .map(|dir| dir.join(name))
-        .expect("target directory")
+    // Cargo keeps the hyphen in the binary name. The 1.100 build-dir layout
+    // also moves this test executable out of `target/debug/deps`, so walking
+    // up from `current_exe` no longer finds the stub.
+    std::path::PathBuf::from(env!("CARGO_BIN_EXE_shellzip-sfx"))
 }

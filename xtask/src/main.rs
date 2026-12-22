@@ -253,9 +253,11 @@ fn velopack_pack() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 /// Debian maintainer recorded in the `.deb` control and changelog.
+#[cfg(any(test, target_os = "linux"))]
 const DEB_MAINTAINER: &str = "Ajay Menon <ajaymenon@users.noreply.github.com>";
 
 /// Project homepage used in the Debian control file.
+#[cfg(any(test, target_os = "linux"))]
 const DEB_HOMEPAGE: &str = "https://github.com/menonsoftware/ShellZip";
 
 /// Build an amd64/arm64 `.deb` from the release GUI, CLI, and SFX binaries.
@@ -273,6 +275,7 @@ fn deb_pack() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 /// Map a Rust target triple (or host arch) to a Debian architecture name.
+#[cfg(any(test, target_os = "linux"))]
 fn debian_arch(target: &str) -> Result<&'static str, Box<dyn std::error::Error>> {
     let arch = if target.is_empty() {
         std::env::consts::ARCH
@@ -289,6 +292,7 @@ fn debian_arch(target: &str) -> Result<&'static str, Box<dyn std::error::Error>>
 }
 
 /// Debian `control` file body.
+#[cfg(any(test, target_os = "linux"))]
 fn debian_control(version: &str, arch: &str, installed_size_kib: u64) -> String {
     format!(
         "\
@@ -314,6 +318,7 @@ Description: Archive manager with a desktop window and CLI
 }
 
 /// Debian `copyright` file (machine-readable format 1.0).
+#[cfg(any(test, target_os = "linux"))]
 fn debian_copyright(mit_license: &str) -> String {
     format!(
         "\
@@ -344,6 +349,7 @@ License: GPL-2.0-or-later
     )
 }
 
+#[cfg(any(test, target_os = "linux"))]
 fn indent_debian_text(text: &str) -> String {
     let mut out = String::new();
     for line in text.replace("\r\n", "\n").lines() {
@@ -359,6 +365,7 @@ fn indent_debian_text(text: &str) -> String {
 }
 
 /// Debian changelog stanza.
+#[cfg(any(test, target_os = "linux"))]
 fn debian_changelog(version: &str, date: &str) -> String {
     format!(
         "\
@@ -372,6 +379,7 @@ shellzip ({version}) unstable; urgency=medium
     )
 }
 
+#[cfg(any(test, target_os = "linux"))]
 const DEBIAN_POSTINST: &str = "\
 #!/bin/sh
 set -e
@@ -387,6 +395,7 @@ fi
 /// icon caches are shared and are not removed with the package, so they must
 /// be rebuilt or the uninstalled entry and icons stay registered. `upgrade`
 /// is left to the new package's `postinst`.
+#[cfg(any(test, target_os = "linux"))]
 const DEBIAN_POSTRM: &str = r#"#!/bin/sh
 set -e
 
